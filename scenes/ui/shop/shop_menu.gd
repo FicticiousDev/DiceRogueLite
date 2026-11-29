@@ -1,9 +1,10 @@
 class_name ShopMenu
 extends CanvasLayer
 
-## Opened by clicking the shop: its offers side by side in same-sized tiles, each die or item on its card (dice turn
-## and open the inspector as anywhere else) with a BUY button showing the price - greyed out when the player can't
-## afford it, SOLD once bought. The run does the buying (through DieAward / EquipmentAward) and opens the menu again after.
+## Opened by clicking the shop: its offers side by side in same-sized tiles, each die, item or face upgrade on its card
+## (dice turn and open the inspector as anywhere else) with a BUY button showing the price - greyed out when the player
+## can't afford it, SOLD once bought. The run does the buying (through DieAward / EquipmentAward / FaceUpgradeScreen)
+## and opens the menu again after.
 ## Use: var index := await menu.choose(shop.stock, shop.sold) - the offer to buy, or -1 once closed
 ## (CLOSE, Esc, right-click or a click outside).
 
@@ -13,6 +14,7 @@ const COIN: Texture2D = preload("res://assets/ui/icons/coin.png")
 const GOLD_COLOR: Color = Color(1, 0.82, 0.3)
 const DIE_VIEW: float = 150.0
 const ITEM_WIDTH: float = 400.0
+const UPGRADE_WIDTH: float = 180.0
 
 var _content: VBoxContainer
 
@@ -57,28 +59,39 @@ func choose(stock: Array[Resource], sold: Array[bool]) -> int:
 	_content.add_child(purse)
 	_content.add_child(_label(tr("SHOP_INFO"), 25, Color(0.65, 0.65, 0.7)))
 
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 20)
-	_content.add_child(row)
+	# Dice and items in one row, face upgrades in the next
+	var rows: Array[HBoxContainer] = []
+	for _row_index in 2:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 20)
+		_content.add_child(row)
+		rows.append(row)
 	for i in stock.size():
 		var offer := stock[i]
 		var price := ShopStock.price(offer)
 		var text := tr("SHOP_SOLD") if sold[i] else tr("SHOP_BUY") % price
-		# DieCard or EquipmentCard: both have a button and button_pressed
-		var card = DieCard.create(offer, DIE_VIEW, text) if offer is DieType else EquipmentCard.create(offer, ITEM_WIDTH, text, 64.0)
+		# DieCard, EquipmentCard or UpgradeCard: all have a button and button_pressed
+		var card
+		if offer is DieType:
+			card = DieCard.create(offer, DIE_VIEW, text)
+		elif offer is UpgradeOffer:
+			card = UpgradeCard.create(UPGRADE_WIDTH, text)
+		else:
+			card = EquipmentCard.create(offer, ITEM_WIDTH, text, 64.0)
 		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		card.button.disabled = sold[i] or gold < price
 		if sold[i]:
 			card.modulate = Color(1, 1, 1, 0.45)
 		card.button_pressed.connect(_chosen.emit.bind(i))
-		row.add_child(card)
-	# Same-sized tiles: every card grows to the largest card's size
-	var tile := Vector2.ZERO
-	for card: Control in row.get_children():
-		tile = tile.max(card.get_combined_minimum_size())
-	for card: Control in row.get_children():
-		card.custom_minimum_size = tile
+		rows[1 if offer is UpgradeOffer else 0].add_child(card)
+	# Same-sized tiles in each row: every card grows to the row's largest card
+	for row in rows:
+		var tile := Vector2.ZERO
+		for card: Control in row.get_children():
+			tile = tile.max(card.get_combined_minimum_size())
+		for card: Control in row.get_children():
+			card.custom_minimum_size = tile
 
 	var close_button := Button.new()
 	close_button.text = tr("BTN_CLOSE")

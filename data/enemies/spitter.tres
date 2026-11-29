@@ -7,10 +7,12 @@
 script = ExtResource("1")
 id = &"spitter"
 tint = Color(0.55, 0.85, 0.4, 1)
-hp = 7
+hp = 4
 move = 2
-attack = 2
+attack = 5
 attack_range = 3
-gold = 5
+gold = 3
 applies_poison = true
+special = true
+defence = 0
 texture = ExtResource("tex")

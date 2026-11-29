@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"sentinel"
 tint = Color(0.75, 0.85, 1, 1)
-hp = 16
+hp = 9
 move = 2
-attack = 3
-defence = 2
-gold = 7
+attack = 6
+defence = 1
+gold = 4
 texture = ExtResource("tex")

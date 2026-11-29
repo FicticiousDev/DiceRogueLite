@@ -11,6 +11,17 @@ extends BossBehaviour
 @export var throw_range: int = 3
 
 
+## Closes in and attacks as usual, each hit knocking the player back; out of reach it throws once instead.
+func forecast(turn: TurnController, boss: Enemy, intent: EnemyIntent) -> void:
+	turn.forecast_standard(boss, intent)
+	if intent.strikes > 0:
+		if knockback > 0:
+			intent.note = tr("INTENT_NOTE_KNOCKBACK")
+	elif intent.attacks > 0 and turn.board.in_attack_range(intent.end_tile(), intent.target, maxi(throw_range - boss.range_reduction, 1)):
+		intent.strikes = 1
+		intent.note = tr("INTENT_NOTE_THROW")
+
+
 func take_turn(turn: TurnController, boss: Enemy) -> void:
 	var path := EnemyAI.find_path(boss, turn.board, turn.player.tile_id)
 	var spent := 0

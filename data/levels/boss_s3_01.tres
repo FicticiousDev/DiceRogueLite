@@ -9,3 +9,4 @@ id = &"boss_s3_01"
 type = 4
 scene = ExtResource("2")
 stage = 3
+target_turns = 9

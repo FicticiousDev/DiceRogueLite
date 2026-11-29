@@ -1,0 +1,81 @@
+[gd_resource type="Resource" script_class="DieType" format=3]
+
+[ext_resource type="Script" uid="uid://ba8o4whk84k8r" path="res://resources/dice/die_face.gd" id="1_face"]
+[ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_sym"]
+[ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_type"]
+
+[sub_resource type="Resource" id="Resource_hammer_f0s0"]
+script = ExtResource("2_sym")
+symbol = 0
+count = 3
+
+[sub_resource type="Resource" id="Resource_hammer_f0s1"]
+script = ExtResource("2_sym")
+symbol = 12
+count = 1
+
+[sub_resource type="Resource" id="Resource_hammer_f0"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_hammer_f0s0"), SubResource("Resource_hammer_f0s1")])
+
+[sub_resource type="Resource" id="Resource_hammer_f1s0"]
+script = ExtResource("2_sym")
+symbol = 0
+count = 3
+
+[sub_resource type="Resource" id="Resource_hammer_f1"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_hammer_f1s0")])
+
+[sub_resource type="Resource" id="Resource_hammer_f2s0"]
+script = ExtResource("2_sym")
+symbol = 0
+count = 2
+
+[sub_resource type="Resource" id="Resource_hammer_f2s1"]
+script = ExtResource("2_sym")
+symbol = 12
+count = 1
+
+[sub_resource type="Resource" id="Resource_hammer_f2"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_hammer_f2s0"), SubResource("Resource_hammer_f2s1")])
+
+[sub_resource type="Resource" id="Resource_hammer_f3s0"]
+script = ExtResource("2_sym")
+symbol = 0
+count = 3
+
+[sub_resource type="Resource" id="Resource_hammer_f3"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_hammer_f3s0")])
+
+[sub_resource type="Resource" id="Resource_hammer_f4s0"]
+script = ExtResource("2_sym")
+symbol = 1
+count = 3
+
+[sub_resource type="Resource" id="Resource_hammer_f4"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_hammer_f4s0")])
+
+[sub_resource type="Resource" id="Resource_hammer_f5s0"]
+script = ExtResource("2_sym")
+symbol = 2
+count = 2
+
+[sub_resource type="Resource" id="Resource_hammer_f5_k13"]
+script = ExtResource("2_sym")
+symbol = 13
+count = 1
+
+[sub_resource type="Resource" id="Resource_hammer_f5"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_hammer_f5s0"), SubResource("Resource_hammer_f5_k13")])
+
+[resource]
+script = ExtResource("3_type")
+id = &"hammer"
+faces = Array[ExtResource("1_face")]([SubResource("Resource_hammer_f0"), SubResource("Resource_hammer_f1"), SubResource("Resource_hammer_f2"), SubResource("Resource_hammer_f3"), SubResource("Resource_hammer_f4"), SubResource("Resource_hammer_f5")])
+loot = true
+starts_unlocked = false

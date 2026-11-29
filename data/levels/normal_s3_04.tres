@@ -8,3 +8,4 @@ script = ExtResource("1")
 id = &"normal_s3_04"
 scene = ExtResource("2")
 stage = 3
+target_turns = 10

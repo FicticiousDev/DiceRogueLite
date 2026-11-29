@@ -51,6 +51,8 @@ var submerged: bool = false
 ## An avalanche marked to land at the start of its next turn, and the turns until it marks the next one (-1: not yet)
 var avalanche: Array[int] = []
 var avalanche_wait: int = -1
+## Fuse lit (BomberBehaviour): it explodes on its next turn, or straight away if it dies first
+var fuse_lit: bool = false
 ## True once play_death has started, so it can't run twice on the same piece
 var dying: bool = false
 ## Taken off a ranged attack range by the player's abilities (see TurnController._sync_enemies)
@@ -190,30 +192,31 @@ func regen_shield(amount: int) -> void:
 	popup(tr("POPUP_SHIELD_GAINED") % amount, Color(0.6, 0.85, 1.0))
 
 
-## Charges through [path] (tile ids) without taking the tiles, calling [on_pass] (awaitable) with each as it gets there,
-## then settles on the last tile of the path that is free once it has passed (pieces in the way may have been knocked
-## aside), or back on its own tile if there is none. Awaitable.
-func charge_along(path: Array[int], on_pass: Callable) -> void:
-	for next_id in path:
-		var to := board.cell_top_local(Hex.coords(next_id))
-		_face(to - position)
-		var tween := create_tween()
-		tween.tween_property(self, "position", to, Anim.t(0.1))
-		await tween.finished
-		await on_pass.call(next_id)
-	var landing := tile_id
-	for tile in path:
-		var piece := board.get_piece(tile)
-		if piece == null or piece == self:
-			landing = tile
-	var rest := board.cell_top_local(Hex.coords(landing))
-	if not position.is_equal_approx(rest):
-		var settle := create_tween()
-		settle.tween_property(self, "position", rest, Anim.t(0.12)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		await settle.finished
-	if landing != tile_id:
-		_set_tile(landing)
-	_land()
+## An ice shield of [amount] more from an ally, up to [cap] (or its own shield, if bigger). Returns what it gained.
+func add_shield(amount: int, cap: int) -> int:
+	var top := maxi(cap, base.shield)
+	var gained := clampi(top - shield, 0, amount)
+	if gained <= 0:
+		return 0
+	if data.shield < top:
+		# The health bar sizes the shield bar by data.shield
+		data.shield = top
+		stats_changed.emit()
+	shield += gained
+	preview_shield = shield
+	popup(tr("POPUP_SHIELD_GAINED") % gained, Color(0.6, 0.85, 1.0))
+	return gained
+
+
+## Restores up to [amount] health (never above its starting health). Returns what it gained.
+func heal(amount: int) -> int:
+	var gained := clampi(base.hp - hp, 0, amount)
+	if gained <= 0:
+		return 0
+	hp += gained
+	preview_hp = hp
+	popup("+%d" % gained, Color(0.4, 1.0, 0.45))
+	return gained
 
 
 ## Sinks out of sight and leaves its tile (see [member submerged]). Awaitable.

@@ -47,6 +47,8 @@ var _intro_played: bool = false
 var _temporary: Dictionary[int, Array] = {}
 ## Tiles showing a danger overlay
 var _warned: Array[int] = []
+## Tiles showing the threat overlay
+var _threatened: Array[int] = []
 
 
 func _ready() -> void:
@@ -153,12 +155,13 @@ func spawn_minion(boss: Enemy, tile_id: int) -> Enemy:
 	return minion
 
 
-## A chest with [gold] and, if they aren't empty, a die and / or an item.
-func spawn_loot(gold: int, cell: Vector2i, die_id: StringName = &"", item_id: StringName = &"") -> void:
+## A chest with [gold] and, if they aren't empty, a die and / or an item; [upgrade]: a face upgrade too.
+func spawn_loot(gold: int, cell: Vector2i, die_id: StringName = &"", item_id: StringName = &"", upgrade: bool = false) -> void:
 	var loot: Loot = LOOT_SCENE.instantiate()
 	loot.gold = gold
 	loot.die_id = die_id
 	loot.item_id = item_id
+	loot.upgrade = upgrade
 	add_piece(loot, cell)
 
 
@@ -177,7 +180,7 @@ func spawn_building(kind: Building.Kind, cell: Vector2i) -> Building:
 	return building
 
 
-## Takes the loot on [tile_id], if any, and returns its contents ({ gold, die, item }, see [method Loot.collect]).
+## Takes the loot on [tile_id], if any, and returns its contents ({ gold, die, item, upgrade }, see [method Loot.collect]).
 func collect_loot(tile_id: int) -> Dictionary:
 	for piece in pieces_root.get_children():
 		if piece is Loot and piece.tile_id == tile_id and not piece.is_queued_for_deletion():
@@ -525,6 +528,8 @@ func find_reachable(ctx: MoveContext) -> Array[int]:
 	ctx.came_from = {}
 	if ctx.teleport:
 		return _find_teleport_targets(ctx)
+	if ctx.charge:
+		return _find_charge_targets(ctx)
 	var frontier: Array[int] = [ctx.start]
 	while frontier.size() > 0:
 		# Small boards: a linear scan for the cheapest frontier tile is fine
@@ -535,7 +540,7 @@ func find_reachable(ctx: MoveContext) -> Array[int]:
 		var current: int = frontier.pop_at(best)
 		for next in get_neighbours(current):
 			var step: int = ctx.cost_func.call(next)
-			if step < 0 or not (is_passable(next) or ctx.ignores(get_piece(next))):
+			if step < 0 or ctx.blocked.has(next) or not (is_passable(next) or ctx.ignores(get_piece(next))):
 				continue
 			var total: int = ctx.costs[current] + step
 			if total <= ctx.budget and (not ctx.costs.has(next) or total < ctx.costs[next]):
@@ -560,7 +565,7 @@ func _find_teleport_targets(ctx: MoveContext) -> Array[int]:
 	for tile_id in tiles:
 		var distance := Hex.distance(from, Hex.coords(tile_id))
 		var piece := get_piece(tile_id)
-		if distance < 1 or distance > ctx.budget or not is_walkable(tile_id):
+		if distance < 1 or distance > ctx.budget or not is_walkable(tile_id) or ctx.blocked.has(tile_id):
 			continue
 		if piece and not ctx.ignores(piece) and piece.occupies_tile:
 			continue
@@ -568,6 +573,30 @@ func _find_teleport_targets(ctx: MoveContext) -> Array[int]:
 			ctx.costs[tile_id] = distance
 			ctx.came_from[tile_id] = ctx.start
 			result.append(tile_id)
+	return result
+
+
+## Charge range: up to ctx.budget tiles along each of the six hex lines, terrain costs ignored. A line stops before a
+## wall, a blocked tile or a fixed piece; enemies are passed through. Targets are the free tiles on the lines.
+func _find_charge_targets(ctx: MoveContext) -> Array[int]:
+	ctx.costs.clear()
+	var result: Array[int] = []
+	for offset in Hex.NEIGHBOUR_OFFSETS:
+		var cell := Hex.coords(ctx.start)
+		var previous := ctx.start
+		for step in range(1, ctx.budget + 1):
+			cell += offset
+			var tile_id := Hex.id(cell)
+			if not is_walkable(tile_id) or ctx.blocked.has(tile_id):
+				break
+			var piece := get_piece(tile_id)
+			if piece != null and piece.blocks_movement and not (piece is Enemy or ctx.ignores(piece)):
+				break
+			ctx.costs[tile_id] = step
+			ctx.came_from[tile_id] = previous
+			previous = tile_id
+			if piece == null or ctx.ignores(piece) or not piece.occupies_tile:
+				result.append(tile_id)
 	return result
 
 
@@ -682,3 +711,14 @@ func clear_warnings() -> void:
 	var warned: Array[int] = []
 	warned.assign(_warned)
 	warn(warned, false)
+
+
+## Shows the threat overlay (an enemy attack forecast for the coming enemy turn) on exactly [tile_ids]; none clears it.
+func show_threats(tile_ids: Array[int]) -> void:
+	for tile_id in _threatened:
+		if tiles.has(tile_id) and not tile_ids.has(tile_id):
+			tiles[tile_id].set_threat(false)
+	for tile_id in tile_ids:
+		if tiles.has(tile_id):
+			tiles[tile_id].set_threat(true)
+	_threatened = tile_ids.duplicate()

@@ -8,3 +8,4 @@ script = ExtResource("1")
 id = &"normal_s1_04"
 scene = ExtResource("2")
 stage = 1
+target_turns = 5

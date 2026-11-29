@@ -7,10 +7,11 @@
 script = ExtResource("1")
 id = &"shade"
 tint = Color(0.55, 0.4, 0.75, 1)
-hp = 13
+hp = 6
 move = 4
-attack = 6
+attack = 4
 attacks_first = true
-gold = 10
+gold = 6
 applies_poison = true
+defence = 0
 texture = ExtResource("tex")

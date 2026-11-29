@@ -7,10 +7,11 @@
 script = ExtResource("1")
 id = &"caster"
 tint = Color(0.55, 0.75, 1, 1)
-hp = 10
+hp = 6
 move = 2
-attack = 3
+attack = 6
 attack_range = 3
-gold = 7
+gold = 4
 applies_stun = true
+defence = 0
 texture = ExtResource("tex")

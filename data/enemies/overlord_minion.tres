@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"overlord_minion"
 tint = Color(0.7, 0.4, 0.85, 1)
-hp = 6
+hp = 10
 move = 3
-attack = 3
+attack = 4
 defence = 2
 gold = 0
 texture = ExtResource("tex")

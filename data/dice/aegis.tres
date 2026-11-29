@@ -4,62 +4,74 @@
 [ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_sym"]
 [ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_type"]
 
-[sub_resource type="Resource" id="Resource_aegi1"]
+[sub_resource type="Resource" id="Resource_aegis_f0s0"]
 script = ExtResource("2_sym")
 symbol = 5
+count = 1
 
-[sub_resource type="Resource" id="Resource_aegi2"]
+[sub_resource type="Resource" id="Resource_aegis_f0"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegi1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegis_f0s0")])
 
-[sub_resource type="Resource" id="Resource_aegi3"]
+[sub_resource type="Resource" id="Resource_aegis_f1s0"]
 script = ExtResource("2_sym")
 symbol = 1
-count = 4
+count = 6
 
-[sub_resource type="Resource" id="Resource_aegi4"]
+[sub_resource type="Resource" id="Resource_aegis_f1"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegi3")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegis_f1s0")])
 
-[sub_resource type="Resource" id="Resource_aegi5"]
+[sub_resource type="Resource" id="Resource_aegis_f2s0"]
 script = ExtResource("2_sym")
 symbol = 1
 count = 5
 
-[sub_resource type="Resource" id="Resource_aegi6"]
+[sub_resource type="Resource" id="Resource_aegis_f2"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegi5")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegis_f2s0")])
 
-[sub_resource type="Resource" id="Resource_aegi7"]
+[sub_resource type="Resource" id="Resource_aegis_f3s0"]
 script = ExtResource("2_sym")
 symbol = 1
-count = 4
+count = 5
 
-[sub_resource type="Resource" id="Resource_aegi8"]
+[sub_resource type="Resource" id="Resource_aegis_f3"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegi7")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegis_f3s0")])
 
-[sub_resource type="Resource" id="Resource_aegi9"]
+[sub_resource type="Resource" id="Resource_aegis_f4s0"]
 script = ExtResource("2_sym")
-count = 4
+symbol = 0
+count = 5
 
-[sub_resource type="Resource" id="Resource_aegi10"]
+[sub_resource type="Resource" id="Resource_aegis_f4s1"]
+script = ExtResource("2_sym")
+symbol = 12
+count = 1
+
+[sub_resource type="Resource" id="Resource_aegis_f4_k8"]
+script = ExtResource("2_sym")
+symbol = 8
+count = 1
+
+[sub_resource type="Resource" id="Resource_aegis_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegi9")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegis_f4s0"), SubResource("Resource_aegis_f4s1"), SubResource("Resource_aegis_f4_k8")])
 
-[sub_resource type="Resource" id="Resource_aegi11"]
+[sub_resource type="Resource" id="Resource_aegis_f5s0"]
 script = ExtResource("2_sym")
 symbol = 7
+count = 1
 
-[sub_resource type="Resource" id="Resource_aegi12"]
+[sub_resource type="Resource" id="Resource_aegis_f5"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegi11")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_aegis_f5s0")])
 buff_target = 1
 
 [resource]
 script = ExtResource("3_type")
 id = &"aegis"
-rarity = 4
-faces = Array[ExtResource("1_face")]([SubResource("Resource_aegi2"), SubResource("Resource_aegi4"), SubResource("Resource_aegi6"), SubResource("Resource_aegi8"), SubResource("Resource_aegi10"), SubResource("Resource_aegi12")])
+faces = Array[ExtResource("1_face")]([SubResource("Resource_aegis_f0"), SubResource("Resource_aegis_f1"), SubResource("Resource_aegis_f2"), SubResource("Resource_aegis_f3"), SubResource("Resource_aegis_f4"), SubResource("Resource_aegis_f5")])
 loot = true
 starts_unlocked = false

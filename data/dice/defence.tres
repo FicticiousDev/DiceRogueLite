@@ -4,56 +4,51 @@
 [ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_sym"]
 [ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_type"]
 
-[sub_resource type="Resource" id="Resource_defence_s0"]
-script = ExtResource("2_sym")
-symbol = 1
-
 [sub_resource type="Resource" id="Resource_defence_f0"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_s0")])
+symbols = Array[ExtResource("2_sym")]([])
 
-[sub_resource type="Resource" id="Resource_defence_s1"]
+[sub_resource type="Resource" id="Resource_defence_f1_s0"]
 script = ExtResource("2_sym")
 symbol = 1
 
 [sub_resource type="Resource" id="Resource_defence_f1"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_s1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_f1_s0")])
 
-[sub_resource type="Resource" id="Resource_defence_s2"]
+[sub_resource type="Resource" id="Resource_defence_f2_s0"]
 script = ExtResource("2_sym")
 symbol = 1
 
 [sub_resource type="Resource" id="Resource_defence_f2"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_s2")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_f2_s0")])
 
-[sub_resource type="Resource" id="Resource_defence_s3"]
+[sub_resource type="Resource" id="Resource_defence_f3_s0"]
 script = ExtResource("2_sym")
 symbol = 1
-count = 2
 
 [sub_resource type="Resource" id="Resource_defence_f3"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_s3")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_f3_s0")])
 
-[sub_resource type="Resource" id="Resource_defence_s4"]
+[sub_resource type="Resource" id="Resource_defence_f4_s0"]
 script = ExtResource("2_sym")
 symbol = 1
 count = 2
 
 [sub_resource type="Resource" id="Resource_defence_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_s4")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_f4_s0")])
 
-[sub_resource type="Resource" id="Resource_defence_s5"]
+[sub_resource type="Resource" id="Resource_defence_f5_s0"]
 script = ExtResource("2_sym")
 symbol = 1
 count = 3
 
 [sub_resource type="Resource" id="Resource_defence_f5"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_s5")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_defence_f5_s0")])
 
 [resource]
 script = ExtResource("3_type")

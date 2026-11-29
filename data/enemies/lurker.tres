@@ -7,10 +7,9 @@
 script = ExtResource("1")
 id = &"lurker"
 tint = Color(0.35, 0.6, 0.45, 1)
-hp = 12
-move = 2
-attack = 3
+hp = 6
+move = 3
+attack = 6
 defence = 1
-gold = 6
-applies_poison = true
+gold = 4
 texture = ExtResource("tex")

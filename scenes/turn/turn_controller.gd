@@ -5,7 +5,9 @@ extends Node
 ## the enemy turn (enemies move and attack). Defence dice aren't planned: they're held for the whole turn and the
 ## player spends them whenever they're hit (retaliation, first strikes, enemy attacks). Planning works on a
 ## TurnState simulated from the start of the turn through the planned actions, rebuilt whenever the plan
-## changes; actions that become invalid are dropped.
+## changes; actions that become invalid are dropped. While planning, the player can re-roll some of the dice (Yahtzee
+## style, [method _reroll]) and sees what each enemy is forecast to do once the plan has played out
+## ([method forecast_enemy_turn]).
 
 signal state_changed(state: State)
 ## The player clicked an enemy while no dice were selected
@@ -32,8 +34,32 @@ const GOLD_PER_DEPTH: float = 0.04
 ## Extra damage for a hit whose knockback has nowhere to go (a wall, an obstacle, another piece or the board's edge)
 const PIN_BONUS: int = 1
 const PIN_COLOR: Color = Color(1.0, 0.7, 0.4)
+## Damage a player's charge deals to each enemy it passes (however many charge symbols), and the tiles it drags each
+## one it knocks aside (as the Overseer's)
+const CHARGE_DAMAGE: int = 1
+const CHARGE_DRAG: int = 2
+## Momentum: the player's first attack after moving at least this many tiles (since their last attack) deals this much
+## more. Abilities can change both ([method Ability.momentum_bonus_change], [method Ability.momentum_tiles_change])
+const MOMENTUM_TILES: int = 3
+const MOMENTUM_BONUS: int = 1
+## Standing firm: while the player has moved no more than this many tiles this turn, every hit on them is blocked by
+## this much more ([method Ability.steady_bonus_change])
+const STEADY_TILES: int = 0
+const STEADY_BONUS: int = 1
+const MOVEMENT_BONUS_COLOR: Color = Color(0.55, 0.9, 1.0)
 ## Popup for damage from hazardous terrain
 const HAZARD_COLOR: Color = Color(1.0, 0.45, 0.3)
+## Re-rolls every turn starts with; abilities can add more ([method Ability.extra_rerolls])
+const REROLLS_PER_TURN: int = 1
+## Enemy intents: paths, ghosts, arcs and damage labels
+const INTENT_COLOR: Color = Color(1.0, 0.6, 0.2)
+const INTENT_GHOST_TINT: Color = Color(1.0, 0.75, 0.6)
+const INTENT_GHOST_FLASH: Color = Color(1.0, 0.45, 0.15, 0.25)
+## How see-through the ghost of where an enemy will end up is
+const INTENT_GHOST_OPACITY: float = 0.4
+## Height of a forecast path above the tiles
+const INTENT_PATH_LIFT: float = 0.1
+const INTENT_LABEL_SIZE: int = 40
 ## Localisation keys saying when each kind of active can be used, for the ability buttons' tooltips
 const USE_HINTS: Dictionary[Ability.Use, String] = {
 	Ability.Use.ATTACK: "TIP_ABILITY_USE_ATTACK", Ability.Use.BLOCK: "TIP_ABILITY_USE_BLOCK",
@@ -80,11 +106,13 @@ var _damage_taken: int = 0
 var _retaliated: Array[Enemy] = []
 ## Held defence dice spent blocking hits
 var _spent: Array[int] = []
-## Active ability uses left (ability id -> uses; a cooldown active has 1 while ready); planning simulates its own copy in
-## TurnState.uses
+## Active ability uses left (ability id -> uses; a charge active has 1 while charged); planning simulates its own copy
+## in TurnState.uses
 var _uses: Dictionary = {}
-## Cooldown actives that have been used: ability id -> turn number they're ready again
-var _ready_on: Dictionary = {}
+## Charge actives that have been used and are charging again: ability id -> charge so far
+var _charges: Dictionary = {}
+## A die has been sacrificed this level: the last stand is offered once per level
+var _sacrificed: bool = false
 ## Effects lasting the rest of this turn (see Ability.grants_boosts)
 var _boosts: Array[StringName] = []
 ## Planning: the move active armed (the next tile clicked is its target)
@@ -94,12 +122,16 @@ var _striking_back: bool = false
 ## Redirect: enemies the hit can be sent to while the player picks one, and the one picked
 var _redirect_targets: Array[Enemy] = []
 var _redirect_to: Enemy
+var _redirect_multiplier: int = 1
 ## The player's fire came from a boss (counts against the no-boss-damage challenge)
 var _burn_from_boss: bool = false
 ## Planning: attack actives armed for the next attack
 var _armed: Array[Ability] = []
 ## Player attacks resolved this turn (the first can be a crit, see AttackContext.first_attack)
 var _attacks_made: int = 0
+## Tiles the player has moved this turn, and since their last attack (momentum and standing firm)
+var _moved: int = 0
+var _moved_since_attack: int = 0
 ## Block prompt: the block actives offered, and the one the player chose, if any
 var _block_offer: Array[Ability] = []
 var _block_with: Ability
@@ -126,6 +158,22 @@ var _played: int = 0
 var _edit_index: int = -1
 var _ghost: Cutout
 var _path_dots: Node3D
+## Re-rolls left this turn
+var _rerolls_left: int = 0
+## Pool indices kept back from a re-roll: they can't be re-rolled again this turn
+var _banked: Array[int] = []
+## Re-roll: picking the dice to roll again, and the ones picked
+var _rerolling: bool = false
+var _reroll_selected: Array[int] = []
+var _reroll_prompt: RerollPrompt
+## Bumped whenever the plan is re-simulated, so the enemy forecast knows to redo itself
+var _plan_version: int = 0
+## Enemy intents for the plan as it stands (with the hovered draft action, if any), and what they were worked out for
+var _intents: Array[EnemyIntent] = []
+var _intent_key: String = ""
+var _intent_root: Node3D
+## Standing-firm block the forecast plan leaves the player, against each hit
+var _intent_steady: int = 0
 
 
 func setup(run_board: Board, run_player: Player, tray: DiceTray, list: ActionList, dialog: ConfirmDialog, last_stand: SacrificeDialog, prompt: BlockPrompt, preview: AttackPreview) -> void:
@@ -137,9 +185,10 @@ func setup(run_board: Board, run_player: Player, tray: DiceTray, list: ActionLis
 	confirm_dialog = dialog
 	sacrifice_dialog = last_stand
 	block_prompt = prompt
-	# Active ability uses and cooldowns are per level; setup runs for every level
+	# Active ability uses and charge are per level; setup runs for every level
 	_uses = new_uses()
-	_ready_on.clear()
+	_charges.clear()
+	_sacrificed = false
 	if not block_prompt.block_pressed.is_connected(_block_confirmed.emit):
 		block_prompt.block_pressed.connect(_block_confirmed.emit)
 		block_prompt.take_pressed.connect(_take_hit)
@@ -152,6 +201,9 @@ func setup(run_board: Board, run_player: Player, tray: DiceTray, list: ActionLis
 		_order_prompt = TurnOrderPrompt.new()
 		add_child(_order_prompt)
 		_order_prompt.pressed.connect(_enemies_first_pressed)
+		_reroll_prompt = RerollPrompt.new()
+		add_child(_reroll_prompt)
+		_reroll_prompt.pressed.connect(_reroll_pressed)
 		_ability_bar = AbilityBar.new()
 		add_child(_ability_bar)
 		_ability_bar.pressed.connect(_ability_pressed)
@@ -161,6 +213,7 @@ func setup(run_board: Board, run_player: Player, tray: DiceTray, list: ActionLis
 		_equipment_bar.equipment_changed.connect(_refresh_controls)
 		state_changed.connect(func(_s: State): _refresh_controls())
 	_order_prompt.row_y = dice_tray.row_screen_y
+	_reroll_prompt.row_y = dice_tray.row_screen_y
 	action_list.row_y = dice_tray.row_screen_y
 	_ability_bar.row_y = dice_tray.row_screen_y
 	_equipment_bar.row_y = dice_tray.row_screen_y
@@ -172,10 +225,12 @@ func start_turn(new_turn: bool = true) -> void:
 	if new_turn:
 		turn_number += 1
 		SaveManager.run_data.turns += 1
-		_tick_cooldowns()
 		_boosts.clear()
-		# Enemies set on fire last round burn now
+		# Enemies set on fire last round burn now (a bomber dying in the flames can take the player with it)
 		await _burn_tick()
+		if _player_dead():
+			await _game_over()
+			return
 	_sync_enemies()
 	results.clear()
 	_end_state = null
@@ -191,7 +246,12 @@ func start_turn(new_turn: bool = true) -> void:
 	_editing = null
 	_dashing = null
 	_attacks_made = 0
+	_moved = 0
+	_moved_since_attack = 0
 	_played = 0
+	_rerolls_left = rerolls_per_turn()
+	_banked.clear()
+	_end_reroll_pick()
 	# Levels without enemies are clear from the start
 	if board.get_enemies(true).is_empty():
 		_set_state(State.LEVEL_CLEAR)
@@ -213,7 +273,8 @@ func start_turn(new_turn: bool = true) -> void:
 		if _player_dead():
 			await _game_over()
 			return
-	# Poison and burning don't count against the end-of-turn heal, so a quiet turn can still cure the poison
+	# Poison and burning don't count against the end-of-round heal (Ability.round_heal), so a quiet turn can
+	# still cure the poison
 	_damage_taken = 0
 	# Starting on hazardous terrain hurts, past any defence (and it does count against the heal)
 	var hazard := board.hazard_damage(player.tile_id) if new_turn else 0
@@ -236,7 +297,7 @@ func start_turn(new_turn: bool = true) -> void:
 	_set_state(State.ROLL)
 	_refresh()
 	results = await dice_tray.roll(_pool(), _design())
-	await _apply_buffs()
+	await _apply_buffs(results)
 	_set_state(State.PLAN)
 	_replan()
 
@@ -250,7 +311,8 @@ func dice_value(dice: Array[int]) -> int:
 
 
 ## Movement search for [dice] from the simulated [sim] state; a teleport only if every die has the teleport symbol
-## (or an ability makes every move one). Abilities can change costs, budget or teleport.
+## (or an ability makes every move one), otherwise a charge if every die has the charge symbol. Abilities can change
+## costs, budget or teleport.
 func move_context(sim: TurnState, dice: Array[int]) -> MoveContext:
 	var ctx := MoveContext.new(sim.player_tile, dice_value(dice), board.move_cost, player)
 	ctx.teleport = dice.size() > 0 and dice.all(_has_teleport)
@@ -267,6 +329,7 @@ func move_context(sim: TurnState, dice: Array[int]) -> MoveContext:
 			ctx.notes.append(tr("DETAIL_ABILITY_TELEPORTS") % ability.display_name)
 		elif ctx.cost_func != cost:
 			ctx.notes.append(ability.display_name)
+	ctx.charge = not ctx.teleport and dice.size() > 0 and dice.all(_has_charge)
 	# Frozen: half the movement, rounded up - teleports aren't slowed
 	if player.frozen and not ctx.teleport:
 		ctx.budget = ceili(ctx.budget / 2.0)
@@ -297,8 +360,12 @@ func move_breakdown(dice: Array[int], ctx: MoveContext, target: int = -1) -> Str
 		parts.append(tr("NOTE_TELEPORT_LOST"))
 	elif ctx.teleport:
 		parts.append(tr("DETAIL_TELEPORT"))
+	elif ctx.charge:
+		parts.append(tr("DETAIL_CHARGE") % CHARGE_DAMAGE)
+	if is_charge_lost(dice):
+		parts.append(tr("NOTE_CHARGE_LOST"))
 	parts.append_array(ctx.notes)
-	if target != -1 and not ctx.teleport and ctx.costs.has(target):
+	if target != -1 and not ctx.teleport and not ctx.charge and ctx.costs.has(target):
 		parts.append(tr("DETAIL_PATH_COST") % [ctx.costs[target], ctx.budget])
 	return " · ".join(parts)
 
@@ -364,30 +431,65 @@ func actives_of(use: Ability.Use) -> Array[Ability]:
 	return actives().filter(func(a: Ability): return a.use == use)
 
 
-## Uses of every active for a fresh level: its uses per level (two copies of an item add up), or 1 for a cooldown active
-## (ready).
+## Uses of every active for a fresh level: its uses per level (two copies of an item add up), or 1 for a charge active
+## (charged).
 func new_uses() -> Dictionary:
 	var uses := {}
 	for ability in abilities():
 		if ability.active:
-			uses[ability.id] = 1 if ability.cooldown > 0 else uses.get(ability.id, 0) + ability.uses_per_level
+			uses[ability.id] = 1 if ability.charge_cost > 0 else uses.get(ability.id, 0) + ability.uses_per_level
 	return uses
 
 
-## Cooldown actives whose cooldown has passed are ready again.
-func _tick_cooldowns() -> void:
-	for id in _ready_on.keys():
-		if turn_number >= _ready_on[id]:
+## Charge earned by the turn as planned (or played): 1 for the turn, plus 1 per symbol on the dice left unused.
+func charge_gain() -> int:
+	var gain := 1
+	if _end_state == null:
+		return gain
+	for result in results:
+		if is_die_available(result.index):
+			gain += result.pips()
+	return gain
+
+
+## End of a turn: charge actives that are charging gain [method charge_gain], and are ready again once charged.
+func _gain_charge() -> void:
+	var gain := charge_gain()
+	for id in _charges.keys():
+		var ability: Ability = _active_by_id(id)
+		if ability == null:
+			continue
+		_charges[id] += gain
+		if _charges[id] >= ability.charge_cost:
 			_uses[id] = 1
-			_ready_on.erase(id)
+			_charges.erase(id)
 
 
-## Spends a use of [ability] for real, starting its cooldown if it has one.
+## Charge [ability] will have at the end of the turn (while planning: counting a use planned and the charge the plan
+## earns), or has now. Its cost while charged.
+func charge_preview(ability: Ability) -> int:
+	var planning := state == State.PLAN and _end_state != null
+	if uses_preview().get(ability.id, 0) > 0:
+		return ability.charge_cost
+	var points: int = _charges.get(ability.id, 0) if _uses.get(ability.id, 0) <= 0 else 0
+	if planning:
+		points += charge_gain()
+	return mini(points, ability.charge_cost)
+
+
+func _active_by_id(id: StringName) -> Ability:
+	for ability in actives():
+		if ability.id == id:
+			return ability
+	return null
+
+
+## Spends a use of [ability] for real; a charge active starts charging again from 0.
 func _spend(ability: Ability) -> bool:
 	if not spend_use(ability, _uses):
 		return false
-	if ability.cooldown > 0:
-		_ready_on[ability.id] = turn_number + ability.cooldown
+	if ability.charge_cost > 0:
+		_charges[ability.id] = 0
 	return true
 
 
@@ -400,21 +502,23 @@ func _spend_all(wanted: Array[Ability]) -> Array[Ability]:
 	return spent
 
 
-## How an active stands, for buttons and the top bar: uses left of the total ("1/2"), or for a cooldown active tr("HUD_ABILITY_READY")
-## or the turns until it is (counting a use planned this turn).
+## How an active stands, for buttons and the top bar: uses left of the total ("1/2"), or for a charge active
+## tr("HUD_ABILITY_READY") or its charge (as [method charge_preview]).
 func active_status(ability: Ability) -> String:
 	var left: int = uses_preview().get(ability.id, 0)
-	if ability.cooldown <= 0:
+	if ability.charge_cost <= 0:
 		return "%d/%d" % [left, new_uses().get(ability.id, 0)]
 	if left > 0:
 		return tr("HUD_ABILITY_READY")
-	var wait: int = _ready_on.get(ability.id, turn_number + ability.cooldown) - turn_number
-	return tr("HUD_ABILITY_WAIT_ONE") if wait == 1 else tr("HUD_ABILITY_WAIT_MANY") % wait
+	return tr("HUD_ABILITY_CHARGE") % [charge_preview(ability), ability.charge_cost]
 
 
-## True if the player heals every round, whatever damage they took.
-func _regenerates() -> bool:
-	return abilities().any(func(a: Ability): return a.heals_every_turn())
+## What the player heals at the end of this round (Ability.round_heal).
+func _round_heal() -> int:
+	var total := 0
+	for ability in abilities():
+		total += ability.round_heal(_damage_taken)
+	return total
 
 
 ## Miss chance multiplier for attacks on the player of the run [run] (its character and items).
@@ -469,6 +573,58 @@ func player_strikes_first() -> bool:
 	return abilities().any(func(a: Ability): return a.strikes_first())
 
 
+## Momentum bonus for an attack made after [moved] tiles of movement since the player's last attack (0 if too few).
+func momentum_bonus(moved: int) -> int:
+	if moved < momentum_tiles():
+		return 0
+	var bonus := MOMENTUM_BONUS
+	for ability in abilities():
+		bonus += ability.momentum_bonus_change()
+	return bonus
+
+
+## Tiles of movement momentum needs.
+func momentum_tiles() -> int:
+	var tiles := MOMENTUM_TILES
+	for ability in abilities():
+		tiles += ability.momentum_tiles_change()
+	return maxi(tiles, 1)
+
+
+## Standing-firm defence bonus against a hit once the player has moved [moved] tiles this turn (0 past the limit).
+func steady_bonus(moved: int) -> int:
+	if moved > STEADY_TILES:
+		return 0
+	var bonus := STEADY_BONUS
+	for ability in abilities():
+		bonus += ability.steady_bonus_change()
+	return bonus
+
+
+## Turn plan notes for a planned move of [tiles] tiles from the simulated [state]: momentum becoming ready, standing
+## firm being lost.
+func movement_notes(state: TurnState, tiles: int) -> PackedStringArray:
+	var notes: PackedStringArray = []
+	var momentum := momentum_bonus(state.moved_since_attack + tiles)
+	if momentum > 0 and momentum_bonus(state.moved_since_attack) == 0:
+		notes.append(tr("DETAIL_MOMENTUM_READY") % momentum)
+	if steady_bonus(state.moved) > 0 and steady_bonus(state.moved + tiles) == 0:
+		notes.append(tr("DETAIL_STEADY_LOST"))
+	return notes
+
+
+## The player moved [tiles] tiles (a walk, teleport, charge or move active). Knockbacks and pulls don't count.
+func note_moved(tiles: int) -> void:
+	var was_steady := steady_bonus(_moved) > 0
+	var had_momentum := momentum_bonus(_moved_since_attack) > 0
+	_moved += tiles
+	_moved_since_attack += tiles
+	if not had_momentum and momentum_bonus(_moved_since_attack) > 0:
+		player.popup(tr("POPUP_MOMENTUM"), MOVEMENT_BONUS_COLOR)
+	elif was_steady and steady_bonus(_moved) == 0:
+		player.popup(tr("POPUP_STEADY_LOST"), Color(0.8, 0.8, 0.85))
+
+
 ## Attack range with [dice]: the character's plus their range modifier. Combined dice only keep the range they all
 ## share (the smallest), so a die without range removes it from the whole attack.
 func attack_range(dice: Array[int]) -> int:
@@ -488,7 +644,7 @@ func is_range_lost(dice: Array[int]) -> bool:
 ## [first]: it's the turn's first attack; [from_tile]: where the player attacks from, default their tile; [boosts]: the
 ## turn's boosts so far). [enemy] may be null to preview an attack with no target yet (no defence).
 func player_attack_context(enemy: Enemy, dice: Array[int], used: Array[Ability] = [], first: bool = false, from_tile: int = -1,
-		boosts: Array[StringName] = []) -> AttackContext:
+		boosts: Array[StringName] = [], moved: int = 0) -> AttackContext:
 	var ctx := AttackContext.new(player, enemy, 0, 0)
 	ctx.first_attack = first
 	if enemy:
@@ -505,6 +661,7 @@ func player_attack_context(enemy: Enemy, dice: Array[int], used: Array[Ability] 
 		ctx.stun = ctx.stun or face.has(Symbol.Type.STUN)
 		ctx.poison = ctx.poison or face.has(Symbol.Type.POISON)
 		ctx.penetrate += face.count(Symbol.Type.PENETRATE)
+		ctx.knockback = maxi(ctx.knockback, face.count(Symbol.Type.KNOCKBACK))
 	if ctx.insta_kill and enemy and enemy.data.is_boss:
 		crits += ctx.resist_insta_kill()
 	# Each crit doubles the highest die at that point, so several crits stack
@@ -518,6 +675,18 @@ func player_attack_context(enemy: Enemy, dice: Array[int], used: Array[Ability] 
 		ctx.notes.append(tr("NOTE_PIERCE"))
 	for ability in abilities():
 		ability.modify_attack(ctx, used.has(ability))
+	var momentum := momentum_bonus(moved)
+	if momentum > 0 and not ctx.insta_kill and ctx.parts.size() > 0:
+		ctx.bonus += momentum
+		ctx.momentum = momentum
+		ctx.notes.append(tr("NOTE_MOMENTUM") % momentum)
+	# Knockback with nowhere to go pins the target instead (worked out from the board as it is now)
+	if ctx.knockback > 0 and enemy and not ctx.insta_kill:
+		ctx.knockback_offset = away_offset(Hex.coords(player.tile_id if from_tile == -1 else from_tile), Hex.coords(enemy.tile_id))
+		if not can_push(enemy, ctx.knockback_offset):
+			ctx.bonus += PIN_BONUS
+			ctx.knockback = 0
+			ctx.notes.append(tr("NOTE_PINNED"))
 	return ctx
 
 
@@ -608,6 +777,17 @@ func _has_teleport(index: int) -> bool:
 	return results[index].face().has(Symbol.Type.TELEPORT)
 
 
+## True if charge dice are combined with movement dice without charge (or the move teleports), losing the charge.
+func is_charge_lost(dice: Array[int]) -> bool:
+	if not dice.any(_has_charge):
+		return false
+	return not dice.all(_has_charge) or _moves_teleport() or dice.all(_has_teleport)
+
+
+func _has_charge(index: int) -> bool:
+	return results[index].face().has(Symbol.Type.CHARGE)
+
+
 func is_die_available(index: int) -> bool:
 	return not _end_state.used_dice.has(index) and not _auto_used.has(index) and not _spent.has(index)
 
@@ -642,6 +822,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if state != State.PLAN:
 		return
+	if _rerolling:
+		if event.is_action_pressed("select") and hovered_die != -1:
+			_click_reroll_die(hovered_die)
+		elif event.is_action_pressed("cancel"):
+			get_viewport().set_input_as_handled()
+			_cancel_reroll()
+		return
 	if event.is_action_pressed("select"):
 		if hovered_die != -1:
 			_click_die(hovered_die)
@@ -655,10 +842,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _click_die(index: int) -> void:
 	var die := dice_tray.get_die(index)
 	var result := results[index]
-	if not is_die_available(index) or result.category() == DieFace.Category.DEFENCE:
+	if not is_die_available(index) or result.category() == DieFace.Category.DEFENCE or result.face().is_blank():
 		die.shake(dice_tray.camera.global_basis.x * 0.1 * dice_tray._scale)
 		if result.category() == DieFace.Category.DEFENCE:
 			_hint_note = tr("HINT_DEFENCE_NOT_PLANNED")
+			_refresh()
+		elif result.face().is_blank():
+			_hint_note = tr("HINT_BLANK_FACE")
 			_refresh()
 		return
 	_dashing = null
@@ -729,6 +919,7 @@ func _cancel() -> void:
 func rewind_to(index: int) -> void:
 	if state != State.PLAN:
 		return
+	_end_reroll_pick()
 	_finish_edit()
 	actions.resize(index + 1)
 	selected.clear()
@@ -739,6 +930,7 @@ func rewind_to(index: int) -> void:
 func edit(index: int) -> void:
 	if state != State.PLAN:
 		return
+	_end_reroll_pick()
 	_finish_edit()
 	# Actions without dice (ability actions) have nothing to re-pick
 	if actions[index].dice.is_empty():
@@ -753,6 +945,7 @@ func edit(index: int) -> void:
 func delete(index: int) -> void:
 	if state != State.PLAN:
 		return
+	_end_reroll_pick()
 	_finish_edit()
 	actions.remove_at(index)
 	selected.clear()
@@ -774,6 +967,7 @@ func _finish_edit() -> void:
 func commit() -> void:
 	if state != State.PLAN:
 		return
+	_end_reroll_pick()
 	_finish_edit()
 	selected.clear()
 	_replan()
@@ -787,7 +981,7 @@ func commit() -> void:
 func _unused_non_defence() -> int:
 	var count := 0
 	for result in results:
-		if is_die_available(result.index) and result.category() != DieFace.Category.DEFENCE:
+		if is_die_available(result.index) and result.category() != DieFace.Category.DEFENCE and not result.face().is_blank():
 			count += 1
 	return count
 
@@ -811,7 +1005,8 @@ func _resolve() -> void:
 	await _finish_turn()
 
 
-## After the player's actions (or a stunned turn): level clear check, enemy turn, end-of-turn healing, next turn.
+## After the player's actions (or a stunned turn): level clear check, enemy turn, end-of-turn healing (only with an
+## ability that heals rounds without damage), next turn.
 func _finish_turn() -> void:
 	# A stun lasts until the end of the stunned piece's own turn, a freeze until the end of the turn it slowed
 	player.stunned = false
@@ -835,21 +1030,23 @@ func _finish_turn() -> void:
 	if _player_dead():
 		await _game_over()
 		return
+	# Held defence dice are only counted now, once the enemies can no longer spend them
+	_gain_charge()
+	_refresh_controls()
 	await dice_tray.clear()
-	if _damage_taken == 0 or _regenerates():
-		await heal_player(1)
+	var heal := _round_heal()
+	if heal > 0:
+		await heal_player(heal)
 	start_turn()
 
 
-## The last enemy is gone: the player's frozen / burning state ends and the turn still heals if it was taken without
-## damage.
+## The last enemy is gone: the player's frozen / burning state ends, poison is cured and health is fully restored.
 func _clear_level() -> void:
 	player.frozen_next = false
 	player.burn = 0
 	board.clear_warnings()
 	await dice_tray.clear()
-	if _damage_taken == 0 or _regenerates():
-		await heal_player(1)
+	await _restore_player()
 	_set_state(State.LEVEL_CLEAR)
 	_refresh()
 
@@ -868,6 +1065,22 @@ func heal_player(amount: int) -> void:
 		player.popup("+%d" % amount, Color(0.4, 1.0, 0.45))
 	else:
 		return
+	await get_tree().create_timer(Anim.t(0.4)).timeout
+
+
+## Full health and no poison (level clear). Counts as healing.
+func _restore_player() -> void:
+	var run := SaveManager.run_data
+	var healed := run.max_health - run.health
+	if not player.poisoned and healed <= 0:
+		return
+	if player.poisoned:
+		player.poisoned = false
+		player.popup(tr("POPUP_CURED"), Color(0.5, 1.0, 0.4))
+	if healed > 0:
+		run.health = run.max_health
+		run.count(&"healed", healed)
+		player.popup("+%d" % healed, Color(0.4, 1.0, 0.45))
 	await get_tree().create_timer(Anim.t(0.4)).timeout
 
 
@@ -926,8 +1139,9 @@ func resolve_attack(enemy: Enemy, dice: Array[int], wanted: Array[Ability]) -> v
 			return
 	var arc := await board.show_attack_arc(player, enemy)
 	await player.lunge(enemy.position)
-	var ctx := player_attack_context(enemy, dice, _spend_all(wanted), _attacks_made == 0, -1, _boosts)
+	var ctx := player_attack_context(enemy, dice, _spend_all(wanted), _attacks_made == 0, -1, _boosts, _moved_since_attack)
 	_attacks_made += 1
+	_moved_since_attack = 0
 	_boosts.erase(&"crit")
 	if ctx.notes.size() > 0:
 		player.popup(" + ".join(ctx.notes), Color(1.0, 0.85, 0.4))
@@ -966,14 +1180,12 @@ func resolve_attack(enemy: Enemy, dice: Array[int], wanted: Array[Ability]) -> v
 				target.burn += dealt[target] / 2
 				target.popup(tr("POPUP_ON_FIRE"), Color(1.0, 0.55, 0.2))
 				SaveManager.run_data.count(&"burn")
+	# Knockback: the main target is pushed straight away from the player
+	if ctx.knockback > 0 and not enemy.is_dead() and not enemy.submerged:
+		await push(enemy, ctx.knockback_offset, ctx.knockback)
 	var deaths: Array[Enemy] = []
 	deaths.assign(hit.filter(func(e: Enemy): return e.is_dead()))
-	for dead in deaths:
-		_reward_kill(dead)
-		dead.play_death()
-	if deaths.size() > 0:
-		await deaths[0].died
-	await _dismiss_minions(deaths)
+	await _kill(deaths)
 	await _react_to_damage(before)
 	# Freed already if it died and its minions' deaths were awaited
 	if is_instance_valid(enemy) and not enemy.is_dead() and not enemy_first and not _stun_blocks(enemy):
@@ -982,11 +1194,11 @@ func resolve_attack(enemy: Enemy, dice: Array[int], wanted: Array[Ability]) -> v
 	await get_tree().create_timer(Anim.t(0.25)).timeout
 
 
-## False if [enemy] already attacked this round in a turn taken before the player's, so it has nothing left to strike
-## back with, or it's under water, or it needs an attack to strike back and has none left
+## False if [enemy] has no attack at all, or already attacked this round in a turn taken before the player's, so it has
+## nothing left to strike back with, or it's under water, or it needs an attack to strike back and has none left
 ## ([member EnemyData.retaliation_needs_attack]). (Stun is checked separately.)
 func can_retaliate(enemy: Enemy) -> bool:
-	return not _attacked_first.has(enemy) and not enemy.submerged and has_attack_to_strike_back(enemy, _retaliated)
+	return enemy.data.has_attack() and not _attacked_first.has(enemy) and not enemy.submerged and has_attack_to_strike_back(enemy, _retaliated)
 
 
 ## False if [enemy] spends an attack to strike back ([member EnemyData.retaliation_needs_attack]) and [retaliated]
@@ -1008,7 +1220,7 @@ func _strike_back(enemy: Enemy) -> bool:
 ## [enemy] attacks the player if it can hit them. The roll is shown in the turn plan and the player may block
 ## with held defence dice. Returns true if it attacked.
 func enemy_attack(enemy: Enemy) -> bool:
-	if not enemy.can_hit(player.tile_id):
+	if not enemy.data.has_attack() or not enemy.can_hit(player.tile_id):
 		return false
 	var ctx := AttackContext.roll_enemy(enemy, player, 0, _miss_scale())
 	await hit_player(enemy, ctx)
@@ -1046,6 +1258,12 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 	_enemy_log.append(["", ""])
 	_dodged = false
 	_redirect_to = null
+	# Standing firm: barely moved this turn, so every hit is blocked a little more before the dice are chosen
+	var steady := steady_bonus(_moved)
+	if steady > 0 and not ctx.miss and not ctx.negated and ctx.damage() > 0:
+		ctx.defence += steady
+		ctx.steady = steady
+		player.popup(tr("POPUP_STEADY") % steady, MOVEMENT_BONUS_COLOR)
 	if not ctx.miss and ctx.damage() > 0:
 		var rolled := ctx.damage()
 		ctx.defence += await _choose_block(enemy, rolled, log_index, ctx.penetrate)
@@ -1075,7 +1293,7 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 	if _redirect_to:
 		var target := _redirect_to
 		_redirect_to = null
-		await _redirect_hit(target, ctx.raw())
+		await _redirect_hit(target, ctx.raw() * _redirect_multiplier)
 	await get_tree().create_timer(Anim.t(0.35)).timeout
 
 
@@ -1091,10 +1309,7 @@ func _redirect_hit(target: Enemy, damage: int) -> void:
 	if arc:
 		arc.fade_out()
 	if target.is_dead():
-		_reward_kill(target)
-		target.play_death()
-		await target.died
-		await _dismiss_minions([target])
+		await _kill([target])
 	await _react_to_damage(before)
 
 
@@ -1143,7 +1358,10 @@ func _attack_log(enemy: Enemy, ctx: AttackContext) -> Array:
 		return [line, tr("LOG_DODGED")]
 	if ctx.defence <= 0:
 		return [line, ""]
-	return [line, tr("LOG_BLOCKED_DAMAGE_TAKEN") % [AttackContext.value_text(mini(ctx.defence, rolled)), ctx.damage()]]
+	var blocked := tr("LOG_BLOCKED_DAMAGE_TAKEN") % [AttackContext.value_text(mini(ctx.defence, rolled)), ctx.damage()]
+	if ctx.steady > 0:
+		blocked += " · " + tr("NOTE_STEADY") % ctx.steady
+	return [line, blocked]
 
 
 ## Plays out a planned action active; boosts it grants last the rest of the turn.
@@ -1206,20 +1424,75 @@ func resolve_dash(ability: DashAbility, target: int) -> void:
 				deaths.append(enemy)
 			elif ability.knockback and not pinned:
 				await knock_aside(enemy, line, [target])
-		for dead in deaths:
-			_reward_kill(dead)
-			dead.play_death()
-		if deaths.size() > 0:
-			await deaths[0].died
-		await _dismiss_minions(deaths)
+		await _kill(deaths)
 		await _react_to_damage(before)
 	if board.get_piece(target) != null:
 		target = board.nearest_free(target)
 	if target != -1 and target != player.tile_id:
+		var from := player.tile_id
 		await player.teleport_to(target)
+		note_moved(Hex.distance(Hex.coords(from), Hex.coords(target)))
 	SaveManager.run_data.count(&"teleport")
 	_boosts.append_array(ability.grants_boosts())
 	await get_tree().create_timer(Anim.t(0.2)).timeout
+
+
+## Enemies a charge along [path] (tiles from the player's, excluded) passes, in order.
+func charge_victims(path: Array[int]) -> Array[Enemy]:
+	var victims: Array[Enemy] = []
+	for tile_id in path:
+		var enemy := board.get_piece(tile_id) as Enemy
+		if enemy and not enemy.is_dead():
+			victims.append(enemy)
+	return victims
+
+
+## Plays out a planned charge move, like the Overseer's ([method charge]): the player rushes along [path] (a straight
+## line), hitting every enemy passed for [constant CHARGE_DAMAGE], knocking it aside and dragging it along up to [constant CHARGE_DRAG]
+## tiles; a pinned enemy takes +[constant PIN_BONUS]. Chests on the way are taken. Lands on the last free tile. Awaitable.
+func resolve_charge(path: Array[int]) -> void:
+	if path.is_empty():
+		return
+	player.popup(tr("POPUP_CHARGE"), Color(1.0, 0.6, 0.25))
+	var start := player.tile_id
+	var line: Array[int] = [start]
+	line.append_array(path)
+	var forward := Hex.coords(path[0]) - Hex.coords(start)
+	var before: Dictionary[Enemy, Vector2i] = {}
+	var deaths: Array[Enemy] = []
+	# Enemies still being swept along beside the path: [enemy, tiles of drag left]
+	var dragging: Array[Array] = []
+	await player.charge_along(path, func(tile_id: int):
+		for entry in dragging.duplicate():
+			# Untyped: the enemy may have been freed since
+			var swept = entry[0]
+			if is_instance_valid(swept) and not swept.is_dead():
+				await push(swept, forward, 1)
+			entry[1] -= 1
+			if entry[1] <= 0:
+				dragging.erase(entry)
+		var enemy := board.get_piece(tile_id) as Enemy
+		if enemy == null:
+			player.moved.emit(start, tile_id)
+			return
+		if enemy.is_dead():
+			return
+		if not before.has(enemy):
+			before[enemy] = Vector2i(enemy.hp, enemy.shield)
+		var pinned := knock_aside_tile(enemy, line) == -1
+		if pinned:
+			enemy.popup(tr("POPUP_PINNED"), PIN_COLOR)
+		_damage_enemy(enemy, CHARGE_DAMAGE + (PIN_BONUS if pinned else 0))
+		if enemy.is_dead():
+			deaths.append(enemy)
+			return
+		if pinned:
+			return
+		var steps := clampi(path.size() - 1 - path.find(tile_id), 1, CHARGE_DRAG)
+		if await knock_aside(enemy, line) and steps > 1:
+			dragging.append([enemy, steps - 1]))
+	await _kill(deaths)
+	await _react_to_damage(before)
 
 
 ## Where [piece] (on [line]) would be knocked aside to: a free tile beside the line - ahead and to the side first -
@@ -1257,17 +1530,18 @@ func _line_direction(tile_id: int, line: Array[int]) -> Vector2i:
 	return (Hex.coords(line[at + 1]) - cell) if at + 1 < line.size() else (cell - Hex.coords(line[at - 1]))
 
 
-## Lethal hit: offer to sacrifice a die from the pool instead. Returns true if one was sacrificed. A die
+## Lethal hit: offer to sacrifice a die from the pool instead, once per level. Returns true if one was sacrificed. A die
 ## sacrificed from this turn's roll also leaves the row.
 func _last_stand() -> bool:
-	var pool := SaveManager.run_data.dice
+	var run := SaveManager.run_data
 	# The pool can't be emptied
-	if pool.size() <= 1:
+	if _sacrificed or run.dice.size() <= 1:
 		return false
-	var index := await sacrifice_dialog.ask(pool)
+	var index := await sacrifice_dialog.ask(run.pool_types())
 	if index < 0:
 		return false
-	pool.remove_at(index)
+	_sacrificed = true
+	run.remove_die(index)
 	if debug_pool.is_empty() and dice_tray.get_die(index):
 		_spent.append(index)
 		await dice_tray.discard([index])
@@ -1291,6 +1565,7 @@ func _enemy_turn() -> void:
 func _enemies_first_pressed() -> void:
 	if state != State.PLAN or not actions.is_empty() or _editing or _enemies_acted:
 		return
+	_end_reroll_pick()
 	selected.clear()
 	_armed.clear()
 	_dashing = null
@@ -1307,6 +1582,7 @@ func _refresh_controls() -> void:
 		return
 	if state == State.IDLE or state == State.GAME_OVER or not is_instance_valid(player):
 		_order_prompt.hide_button()
+		_reroll_prompt.hide_button()
 		_ability_bar.hide_bar()
 		_equipment_bar.hide_bar()
 		return
@@ -1314,9 +1590,11 @@ func _refresh_controls() -> void:
 	_equipment_bar.show_bar()
 	if state == State.LEVEL_CLEAR:
 		_order_prompt.hide_button()
+		_reroll_prompt.hide_button()
 		_ability_bar.hide_bar()
 		return
 	_order_prompt.show_button(state == State.PLAN and _end_state != null and actions.is_empty() and not _editing and not _enemies_acted)
+	_reroll_prompt.show_button(_can_start_reroll(), _rerolling, _rerolls_left, rerolls_per_turn())
 	var entries: Array[Dictionary] = []
 	if player.character:
 		for ability in player.character.abilities:
@@ -1373,27 +1651,29 @@ func _passive_entry(ability: Ability) -> Dictionary:
 
 
 ## [AbilityBar] / [EquipmentBar] entry for an active: block actives can be used while the block prompt offers them, the
-## rest while planning. Its recharge ring shows the uses left of the level's total, or for a cooldown active the turns
-## passed since it was used (counting a use planned this turn).
+## rest while planning. Its recharge ring shows the uses left of the level's total, or for a charge active its charge
+## (as [method charge_preview]), with the charge still needed on the badge.
 func _ability_entry(ability: Ability) -> Dictionary:
 	var left: int = uses_preview().get(ability.id, 0)
 	var armed := _armed.has(ability) or _dashing == ability
 	var offered := _blocking != null and _block_offer.has(ability)
 	var enabled := offered if ability.use == Ability.Use.BLOCK else state == State.PLAN and (left > 0 or armed)
-	# Uses left for items, turns to wait for a cooldown active that isn't ready
+	# Uses left for items, charge still needed for a charge active that isn't ready
 	var badge := ""
 	var progress := 1.0
-	if ability.cooldown <= 0:
+	if ability.charge_cost <= 0:
 		badge = str(left)
 		var total: int = new_uses().get(ability.id, 0)
 		progress = float(left) / total if total > 0 else 0.0
 	elif left <= 0:
-		var ready_on: int = _ready_on.get(ability.id, turn_number + ability.cooldown)
-		var wait := maxi(ready_on - turn_number, 1)
-		badge = str(wait)
-		progress = 1.0 - float(wait) / ability.cooldown
+		var points := charge_preview(ability)
+		progress = float(points) / ability.charge_cost
+		if points < ability.charge_cost:
+			badge = str(ability.charge_cost - points)
 	var rows: Array[Dictionary] = [InfoPanel.row(ability.get_icon(), Color.WHITE, ability.description)]
 	rows.append(InfoPanel.row(ability.get_icon(), CircleButton.HIGHLIGHT, tr(USE_HINTS[ability.use])))
+	if ability.charge_cost > 0:
+		rows.append(InfoPanel.row(ability.get_icon(), CircleButton.TIMER_COLOR, tr("TIP_ABILITY_CHARGE") % ability.charge_cost))
 	return {
 		"ability": ability,
 		"title": tr("TIP_ABILITY_TITLE") % [ability.display_name, active_status(ability)],
@@ -1414,6 +1694,7 @@ func _ability_pressed(ability: Ability) -> void:
 			_block_with = ability
 			_block_confirmed.emit()
 	elif state == State.PLAN:
+		_end_reroll_pick()
 		use_active(ability)
 
 
@@ -1447,6 +1728,8 @@ func _enemies_go_first() -> bool:
 ## turn - or whatever its boss behaviour does instead. Stunned enemies lose their turn, and their stuns end with it.
 func _enemy_phase() -> void:
 	await _poison_tick()
+	if _player_dead():
+		return
 	for enemy in _enemy_order():
 		if not is_instance_valid(enemy) or enemy.is_dead():
 			continue
@@ -1500,7 +1783,14 @@ func enemy_strikes(enemy: Enemy) -> void:
 ## Attacks [enemy] has left for its own turn: each strike it made back this round used up one (unless it strikes back
 ## for free, [member EnemyData.free_retaliation]).
 func strikes_left(enemy: Enemy) -> int:
-	return maxi(enemy.data.attacks_per_turn - _retaliated.count(enemy), 0)
+	return strikes_after(enemy, _retaliated)
+
+
+## Attacks [enemy] has for its own turn once [retaliated] (one entry per strike back this round) is counted.
+func strikes_after(enemy: Enemy, retaliated: Array[Enemy]) -> int:
+	if enemy.data.free_retaliation:
+		return enemy.data.attacks_per_turn
+	return maxi(enemy.data.attacks_per_turn - retaliated.count(enemy), 0)
 
 
 ## [enemy] makes up to [strikes] attacks, each knocking the player [knockback] tiles directly away unless it misses or
@@ -1604,12 +1894,7 @@ func _poison_tick() -> void:
 			_damage_enemy(enemy, 1)
 			if enemy.is_dead():
 				deaths.append(enemy)
-	for dead in deaths:
-		_reward_kill(dead)
-		dead.play_death()
-	if deaths.size() > 0:
-		await deaths[0].died
-	await _dismiss_minions(deaths)
+	await _kill(deaths)
 	await _react_to_damage(before)
 
 
@@ -1625,12 +1910,7 @@ func _burn_tick() -> void:
 			enemy.burn = 0
 			if enemy.is_dead():
 				deaths.append(enemy)
-	for dead in deaths:
-		_reward_kill(dead)
-		dead.play_death()
-	if deaths.size() > 0:
-		await deaths[0].died
-	await _dismiss_minions(deaths)
+	await _kill(deaths)
 	await _react_to_damage(before)
 
 
@@ -1646,11 +1926,7 @@ func _hazard_tick(enemy: Enemy) -> bool:
 	SaveManager.run_data.damage_dealt += mini(damage, enemy.hp)
 	enemy.take_direct_damage(damage)
 	if enemy.is_dead():
-		var dead: Array[Enemy] = [enemy]
-		_reward_kill(enemy)
-		enemy.play_death()
-		await enemy.died
-		await _dismiss_minions(dead)
+		await _kill([enemy])
 		return true
 	await get_tree().create_timer(Anim.t(0.3)).timeout
 	await _react_to_damage(before)
@@ -1681,8 +1957,8 @@ func _reward_kill(enemy: Enemy) -> void:
 	if enemy.data.is_boss:
 		run.bosses_defeated += 1
 		run.count(StringName("boss_defeated:%s" % enemy.base.id))
-		# Down to the last health point with a pool below its cap
-		if run.health == 1 and run.dice.size() < run.max_dice:
+		# Down to the last health point after a last stand on this level
+		if run.health == 1 and _sacrificed:
 			run.count(&"clutch_boss_kill")
 	player.popup(tr("POPUP_GOLD") % gold, Color(1.0, 0.85, 0.3))
 
@@ -1735,6 +2011,7 @@ func _choose_block(enemy: Enemy, damage: int, log_index: int, pierce: int = 0) -
 			var target := await _pick_redirect(enemy)
 			if target and _spend(_block_with):
 				_redirect_to = target
+				_redirect_multiplier = (_block_with as RedirectAbility).multiplier if _block_with is RedirectAbility else 1
 				player.popup(_block_with.display_name, Color(1.0, 0.85, 0.4))
 				_refresh()
 				return AttackContext.BLOCK_ALL
@@ -1876,15 +2153,7 @@ func charge(boss: Enemy, path: Array[int], drag: int = 1) -> void:
 ## which stop at walls and obstacles. Awaitable.
 func flame_burst(boss: Enemy, reach: int, damage: int) -> void:
 	boss.popup(tr("POPUP_FLAME_BURST"), Color(1.0, 0.55, 0.2))
-	var tiles: Array[int] = []
-	for offset in Hex.NEIGHBOUR_OFFSETS:
-		var cell := Hex.coords(boss.tile_id)
-		for step in reach:
-			cell += offset
-			var tile_id := Hex.id(cell)
-			if not board.has_tile(tile_id) or board.blocks_sight(tile_id):
-				break
-			tiles.append(tile_id)
+	var tiles := burst_tiles(boss.tile_id, reach)
 	board.highlight(tiles, HexTile.Highlight.TARGET)
 	await get_tree().create_timer(Anim.t(0.6)).timeout
 	for tile_id in tiles:
@@ -1894,6 +2163,20 @@ func flame_burst(boss: Enemy, reach: int, damage: int) -> void:
 			break
 		await _hit_piece(boss, tile_id, damage, tr("NOTE_FLAMES"))
 	board.clear_highlights()
+
+
+## Tiles up to [reach] from [from_tile] along the six straight lines, each stopped by a wall or an obstacle.
+func burst_tiles(from_tile: int, reach: int) -> Array[int]:
+	var tiles: Array[int] = []
+	for offset in Hex.NEIGHBOUR_OFFSETS:
+		var cell := Hex.coords(from_tile)
+		for step in reach:
+			cell += offset
+			var tile_id := Hex.id(cell)
+			if not board.has_tile(tile_id) or board.blocks_sight(tile_id):
+				break
+			tiles.append(tile_id)
+	return tiles
 
 
 ## [boss] marks [tiles] for an avalanche that lands at the start of its next turn ([method avalanche]). Awaitable.
@@ -1918,6 +2201,30 @@ func avalanche(boss: Enemy, damage: int) -> void:
 		await _hit_piece(boss, tile_id, damage, tr("NOTE_AVALANCHE"))
 
 
+## [bomber] explodes where it stands: [damage] to whatever is on every tile next to it - the player (who may block) or
+## other enemies (no gold). Its fuse goes out. Awaitable.
+func blast(bomber: Enemy, damage: int) -> void:
+	bomber.fuse_lit = false
+	bomber.popup(tr("POPUP_BLAST"), Color(1.0, 0.45, 0.2))
+	var tiles := board.get_neighbours(bomber.tile_id)
+	board.highlight(tiles, HexTile.Highlight.TARGET)
+	for tile_id in tiles:
+		board.spawn_terrain_effect(tile_id)
+	await get_tree().create_timer(Anim.t(0.4)).timeout
+	for tile_id in tiles:
+		if _player_dead():
+			break
+		await _hit_piece(bomber, tile_id, damage, tr("NOTE_BLAST"))
+	board.clear_highlights()
+
+
+## [enemy] is destroyed by its own rules (a bomber that has gone off): no gold. Awaitable.
+func self_destruct(enemy: Enemy) -> void:
+	enemy.hp = 0
+	enemy.preview_hp = 0
+	await _kill([enemy], false)
+
+
 ## An attack of [damage] by [attacker] on whatever stands on [tile_id]: the player (who may block) or another enemy.
 func _hit_piece(attacker: Enemy, tile_id: int, damage: int, note: String) -> void:
 	var piece := board.get_piece(tile_id)
@@ -1935,10 +2242,25 @@ func _hit_enemy(victim: Enemy, damage: int) -> void:
 		return
 	victim.take_damage(damage)
 	if victim.is_dead():
-		victim.play_death()
-		await victim.died
+		await _kill([victim], false)
 	else:
 		await get_tree().create_timer(Anim.t(0.2)).timeout
+
+
+## [deaths] die: their death rules first (a lit fuse going off, [method BossBehaviour.on_death]), then gold and the
+## kill count ([rewarded]: killed by the player), the death animations, and the minions of any boss among them.
+## Awaitable.
+func _kill(deaths: Array[Enemy], rewarded: bool = true) -> void:
+	for dead in deaths:
+		if is_instance_valid(dead) and dead.data.behaviour:
+			await dead.data.behaviour.on_death(self, dead)
+	for dead in deaths:
+		if rewarded:
+			_reward_kill(dead)
+		dead.play_death()
+	if deaths.size() > 0:
+		await deaths[0].died
+	await _dismiss_minions(deaths)
 
 
 ## Bosses that die take the minions they summoned with them (no gold). All [bosses] are gathered before awaiting, as
@@ -1977,6 +2299,7 @@ func _react_to_damage(before: Dictionary[Enemy, Vector2i]) -> void:
 func _replan() -> void:
 	var insert_at := _edit_index if _editing else actions.size()
 	_hint_note = ""
+	_plan_version += 1
 	_sync_uses()
 	var sim := TurnState.new(player.tile_id, board.get_enemies())
 	sim.uses = _uses.duplicate()
@@ -2031,9 +2354,16 @@ func _living_enemies(sim: TurnState) -> Array[Enemy]:
 	return living
 
 
-## Each buff die adds 1 to every numeric face of its target category, then is spent.
-func _apply_buffs() -> void:
+## Each buff die adds 1 to every numeric face of its target category, then is spent; then passives change the dice.
+## [fresh]: the dice just rolled - the whole row, or the dice of a re-roll. Buffs spent before a re-roll raise its
+## dice too, and a buff it rolls raises the whole row.
+func _apply_buffs(fresh: Array[DieResult]) -> void:
 	for buff in results:
+		if _auto_used.has(buff.index) and buff.face().is_buff() and not fresh.has(buff):
+			for result in fresh:
+				if _buff(buff, result):
+					dice_tray.get_die(result.index).set_face_display(result.face_index, result.display_face())
+	for buff in fresh:
 		if not buff.face().is_buff():
 			continue
 		_auto_used.append(buff.index)
@@ -2041,21 +2371,314 @@ func _apply_buffs() -> void:
 		buff_die.pop()
 		await get_tree().create_timer(Anim.t(0.2)).timeout
 		for result in results:
-			if result != buff and not result.face().is_buff() and result.can_buff() and result.category() == buff.face().buff_category():
-				result.bonus += 1
+			if _buff(buff, result):
 				dice_tray.get_die(result.index).set_face_display(result.face_index, result.display_face())
 		buff_die.set_state(Die3D.State.USED)
 		await get_tree().create_timer(Anim.t(0.25)).timeout
 	# Passive abilities that change rolled dice (e.g. +1 to every defence die)
 	for ability in abilities():
 		var changed := false
-		for result in results:
+		for result in fresh:
 			if not _auto_used.has(result.index) and ability.modify_result(result):
 				dice_tray.get_die(result.index).set_face_display(result.face_index, result.display_face())
 				changed = true
 		if changed:
 			player.popup(ability.display_name, Color(1.0, 0.85, 0.4))
 			await get_tree().create_timer(Anim.t(0.3)).timeout
+
+
+## Adds [buff]'s +1 to [result] if it applies (another numeric die of its category with room to grow). True if it did.
+func _buff(buff: DieResult, result: DieResult) -> bool:
+	if result == buff or result.face().is_buff() or not result.can_buff() or result.category() != buff.face().buff_category():
+		return false
+	result.bonus += 1
+	return true
+
+
+# ===========================================================================================================================================
+# Re-rolls
+# ===========================================================================================================================================
+
+
+## Re-rolls a turn starts with: [constant REROLLS_PER_TURN] plus whatever abilities add.
+func rerolls_per_turn() -> int:
+	var total := REROLLS_PER_TURN
+	for ability in abilities():
+		total += ability.extra_rerolls()
+	return total
+
+
+## True if the die at [index] can go into a re-roll: unused (not planned, spent blocking or used up as a buff) and not
+## banked.
+func can_reroll(index: int) -> bool:
+	return is_die_available(index) and not _banked.has(index)
+
+
+func _can_start_reroll() -> bool:
+	return state == State.PLAN and _end_state != null and _rerolls_left > 0 and results.any(func(r: DieResult): return can_reroll(r.index))
+
+
+## The re-roll button: the first press starts picking dice, the next rolls the ones picked (or stops if none are).
+func _reroll_pressed() -> void:
+	if state != State.PLAN:
+		return
+	if not _rerolling:
+		if not _can_start_reroll():
+			return
+		_finish_edit()
+		selected.clear()
+		_armed.clear()
+		_dashing = null
+		_rerolling = true
+		_reroll_selected.clear()
+		_replan()
+	elif _reroll_selected.is_empty():
+		_cancel_reroll()
+	else:
+		await _reroll()
+
+
+func _click_reroll_die(index: int) -> void:
+	if not can_reroll(index):
+		dice_tray.get_die(index).shake(dice_tray.camera.global_basis.x * 0.1 * dice_tray._scale)
+		_hint_note = tr("HINT_REROLL_BANKED") if _banked.has(index) else tr("HINT_REROLL_USED")
+		_refresh()
+		return
+	if _reroll_selected.has(index):
+		_reroll_selected.erase(index)
+	else:
+		_reroll_selected.append(index)
+	_hint_note = ""
+	_refresh()
+
+
+func _cancel_reroll() -> void:
+	_end_reroll_pick()
+	_hint_note = ""
+	_refresh()
+
+
+## Stops picking dice to re-roll, if that was going on.
+func _end_reroll_pick() -> void:
+	_rerolling = false
+	_reroll_selected.clear()
+
+
+## Rolls the picked dice again. Every other die is banked for the rest of the turn, so it can't be re-rolled by a later
+## re-roll either. Buffs and passives then apply to the new faces ([method _apply_buffs]) and the plan is re-checked.
+func _reroll() -> void:
+	var picked: Array[int] = _reroll_selected.duplicate()
+	_end_reroll_pick()
+	_rerolls_left -= 1
+	for result in results:
+		if not picked.has(result.index) and not _banked.has(result.index):
+			_banked.append(result.index)
+	_set_state(State.ROLL)
+	_refresh()
+	var fresh: Array[DieResult] = await dice_tray.reroll(picked)
+	for result in fresh:
+		results[result.index] = result
+	await _apply_buffs(fresh)
+	_set_state(State.PLAN)
+	_replan()
+
+
+# ===========================================================================================================================================
+# Enemy intents
+# ===========================================================================================================================================
+
+
+## What every enemy is forecast to do in the coming enemy turn if the plan simulated in [sim] plays out, in the order
+## they will act (nearest the player first). Each one's move leaves its tile free and takes the one it ends on for
+## those after it. Empty once the enemies have had their turn this round.
+func forecast_enemy_turn(sim: TurnState) -> Array[EnemyIntent]:
+	var intents: Array[EnemyIntent] = []
+	if _enemies_acted:
+		return intents
+	var ignored: Array[BoardPiece] = [player]
+	ignored.append_array(sim.dead_enemies())
+	var blocked: Array[int] = [sim.player_tile]
+	var order := board.get_enemies(true)
+	var from := Hex.coords(sim.player_tile)
+	order.sort_custom(func(a: Enemy, b: Enemy): return Hex.distance(Hex.coords(a.tile_id), from) < Hex.distance(Hex.coords(b.tile_id), from))
+	for enemy in order:
+		var hp: int = sim.enemy_hp.get(enemy, enemy.hp)
+		if hp <= 0:
+			continue
+		# Poison bites first, through defence and shield
+		var poison := Enemy.health_loss(sim.enemy_defence.get(enemy, enemy.defence), sim.enemy_shield.get(enemy, enemy.shield), 1)
+		if sim.poisoned.has(enemy) and poison >= hp:
+			ignored.append(enemy)
+			continue
+		var intent := EnemyIntent.new(enemy, sim, sim.player_tile, ignored, blocked)
+		if sim.stunned.has(enemy):
+			intent.skip = EnemyIntent.Skip.STUNNED
+		elif enemy.resting:
+			intent.skip = EnemyIntent.Skip.RESTING
+		else:
+			intent.attacks = strikes_after(enemy, sim.retaliated)
+			intent.damage = enemy.data.attack
+			if enemy.data.behaviour:
+				enemy.data.behaviour.forecast(self, enemy, intent)
+			else:
+				forecast_standard(enemy, intent)
+		if intent.end_tile() != enemy.tile_id:
+			ignored.append(enemy)
+			blocked.append(intent.end_tile())
+		intents.append(intent)
+	return intents
+
+
+## The usual enemy turn as a forecast ([method standard_enemy_turn]): the move the enemy AI would make on the board
+## [intent] describes, then its attacks if the player is in reach from there. [kite]: it shoots from as far away as it
+## can instead ([method EnemyAI.find_kite_path]).
+func forecast_standard(enemy: Enemy, intent: EnemyIntent, kite: bool = false) -> void:
+	if kite:
+		intent.path = EnemyAI.find_kite_path(enemy, board, intent.target, intent.ignored, intent.blocked)
+	else:
+		intent.path = EnemyAI.find_path(enemy, board, intent.target, intent.ignored, intent.blocked)
+	intent.strikes = intent.attacks if enemy.data.has_attack() and enemy.can_hit(intent.target, intent.end_tile()) else 0
+
+
+## Re-forecasts the enemy turn when the plan, or the draft action hovered, has changed since the last time, and redraws
+## it. Nothing is shown outside planning.
+func _refresh_intents(planning: bool) -> void:
+	var probe: PlannedAction = null
+	var key := ""
+	if planning and _end_state != null:
+		if not _editing:
+			probe = _draft_probe()
+		key = "%d:%d:%d" % [turn_number, _plan_version, hovered_tile if probe else -1]
+	if key == _intent_key:
+		return
+	_intent_key = key
+	_intents.clear()
+	if key != "":
+		var sim := _end_state
+		if probe:
+			var probed := _end_state.copy()
+			if probe.simulate(probed, self):
+				sim = probed
+		_intents = forecast_enemy_turn(sim)
+		_intent_steady = steady_bonus(sim.moved)
+	_draw_intents()
+
+
+## Each enemy's forecast move as a solid line (arrows for a blink) to a see-through ghost of it where it ends, with an
+## arc to the player for a ranged attack and its damage at its feet; every tile it's forecast to attack gets the threat
+## overlay.
+func _draw_intents() -> void:
+	for child in _intent_root.get_children():
+		child.queue_free()
+	var threatened: Array[int] = []
+	for intent in _intents:
+		var end := intent.end_tile()
+		if intent.path.size() > 0:
+			if intent.blinks:
+				_add_teleport_arrows(intent.enemy.tile_id, end, _intent_root, _intent_arrow_mesh)
+			else:
+				_add_intent_path(intent.enemy.tile_id, intent.path)
+			_add_intent_ghost(intent.enemy, end)
+		if intent.strikes > 0:
+			if not threatened.has(intent.target):
+				threatened.append(intent.target)
+			_add_attack_arc(end, intent.target, _intent_root, INTENT_COLOR)
+			_add_intent_label(intent, end)
+		for tile_id in intent.area:
+			if not threatened.has(tile_id):
+				threatened.append(tile_id)
+	board.show_threats(threatened)
+
+
+## Solid line from [from] through [path]. Between two tiles it rises to the higher one, so it never dips into a tile.
+func _add_intent_path(from: int, path: Array[int]) -> void:
+	var tiles: Array[int] = [from]
+	tiles.append_array(path)
+	var points: Array[Vector3] = []
+	for i in tiles.size():
+		var point := board.cell_top_local(Hex.coords(tiles[i])) + Vector3.UP * INTENT_PATH_LIFT
+		if i > 0:
+			var previous: Vector3 = points.back()
+			var middle := (previous + point) / 2.0
+			middle.y = maxf(previous.y, point.y)
+			points.append(middle)
+		points.append(point)
+	var line := PathLine.new()
+	_intent_root.add_child(line)
+	line.setup(points, INTENT_COLOR)
+
+
+func _add_intent_ghost(enemy: Enemy, tile_id: int) -> void:
+	var ghost := Cutout.new()
+	ghost.texture = enemy.data.texture
+	ghost.tint = enemy.data.tint * INTENT_GHOST_TINT
+	ghost.height = enemy.cutout.height
+	ghost.thickness = enemy.cutout.thickness
+	ghost.casts_shadow = false
+	ghost.opacity = INTENT_GHOST_OPACITY
+	_intent_root.add_child(ghost)
+	ghost.flash = INTENT_GHOST_FLASH
+	ghost.position = board.cell_top_local(Hex.coords(tile_id))
+
+
+## The damage of each forecast attack, and how many, at the attacker's feet.
+func _add_intent_label(intent: EnemyIntent, tile_id: int) -> void:
+	var label := Label3D.new()
+	label.text = tr("INTENT_LABEL_ONE") % intent.damage if intent.strikes == 1 else tr("INTENT_LABEL_MANY") % [intent.damage, intent.strikes]
+	label.modulate = INTENT_COLOR
+	label.font_size = INTENT_LABEL_SIZE
+	label.outline_size = 14
+	label.pixel_size = 0.006
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.render_priority = 9
+	_intent_root.add_child(label)
+	label.position = board.cell_top_local(Hex.coords(tile_id)) + Vector3.UP * 0.2
+
+
+## The forecast as one read-only entry after the plan: the most damage the enemies can deal the player, and a line for
+## each enemy. Empty if there's nothing to forecast.
+func _intent_entry() -> Dictionary:
+	if _intents.is_empty():
+		return {}
+	var total := 0
+	var lines: PackedStringArray = []
+	for intent in _intents:
+		total += intent.max_damage(_intent_steady)
+		lines.append(tr("INTENT_LINE") % [intent.enemy.data.display_name, ", ".join(_intent_phrases(intent))])
+	if _intent_steady > 0 and total > 0:
+		lines.append(tr("INTENT_STEADY") % _intent_steady)
+	return {
+		title = tr("INTENT_SUMMARY") % total if total > 0 else tr("INTENT_SUMMARY_NONE"),
+		detail = "\n".join(lines),
+		kind = DieFace.Category.OTHER,
+		status = ActionList.LOG,
+	}
+
+
+## What [intent] does, as short phrases for its turn plan line.
+func _intent_phrases(intent: EnemyIntent) -> PackedStringArray:
+	var phrases: PackedStringArray = []
+	match intent.skip:
+		EnemyIntent.Skip.STUNNED:
+			phrases.append(tr("INTENT_STUNNED"))
+			return phrases
+		EnemyIntent.Skip.RESTING:
+			phrases.append(intent.note if intent.note != "" else tr("INTENT_RESTING"))
+			return phrases
+	if intent.area.size() > 0:
+		phrases.append(tr("INTENT_AREA") % [intent.note, intent.area_damage])
+	elif intent.note != "" and intent.strikes == 0:
+		phrases.append(intent.note)
+	if intent.strikes == 1:
+		phrases.append(tr("INTENT_ATTACKS_ONE") % intent.damage)
+	elif intent.strikes > 1:
+		phrases.append(tr("INTENT_ATTACKS_MANY") % [intent.strikes, intent.damage])
+	if intent.strikes > 0 and intent.note != "" and intent.area.is_empty():
+		phrases.append(intent.note)
+	if phrases.is_empty():
+		phrases.append(tr("INTENT_MOVES") if intent.path.size() > 0 else tr("INTENT_WAITS"))
+	return phrases
 
 
 # ===========================================================================================================================================
@@ -2080,8 +2703,10 @@ func _refresh_dice() -> void:
 		var die_state := Die3D.State.IDLE
 		if _end_state and not is_die_available(result.index):
 			die_state = Die3D.State.USED
-		elif selected.has(result.index) or _block_selected.has(result.index):
+		elif selected.has(result.index) or _block_selected.has(result.index) or _reroll_selected.has(result.index):
 			die_state = Die3D.State.SELECTED
+		elif _rerolling and not can_reroll(result.index):
+			die_state = Die3D.State.DISABLED
 		if die.state != die_state:
 			die.set_state(die_state)
 		var lift := 0.0
@@ -2099,6 +2724,7 @@ func _refresh_board() -> void:
 	if _ghost.visible:
 		_ghost.position = board.cell_top_local(Hex.coords(_end_state.player_tile))
 	_draw_planned_paths(planning)
+	_refresh_intents(planning)
 	_refresh_enemies(planning)
 	if _redirect_targets.size() > 0:
 		var ids: Array[int] = []
@@ -2127,6 +2753,13 @@ func _refresh_board() -> void:
 				var hit: Array[int] = []
 				for enemy in dash_victims(_insert_state.player_tile, hovered_tile):
 					hit.append(enemy.tile_id)
+				board.highlight(hit, HexTile.Highlight.TARGET)
+			# So does a charge
+			elif _move_ctx.charge:
+				var hit: Array[int] = []
+				for enemy in charge_victims(_move_ctx.path_to(hovered_tile)):
+					if _insert_state.is_alive(enemy):
+						hit.append(enemy.tile_id)
 				board.highlight(hit, HexTile.Highlight.TARGET)
 	match _selected_category():
 		DieFace.Category.ATTACK:
@@ -2201,7 +2834,8 @@ func _preview_damage(enemy: Enemy, amount: int, shield_multiplier: int = 1) -> v
 func _hovered_attack() -> AttackContext:
 	if state != State.PLAN or _selected_category() != DieFace.Category.ATTACK or not _targets.has(hovered_tile):
 		return null
-	return player_attack_context(board.get_piece(hovered_tile), selected, _armed, _first_planned(), _insert_state.player_tile, _insert_state.boosts)
+	return player_attack_context(board.get_piece(hovered_tile), selected, _armed, _first_planned(), _insert_state.player_tile, _insert_state.boosts,
+			_insert_state.moved_since_attack)
 
 
 ## Dotted line along every planned move; teleports get an arrow out of the start and one into the target.
@@ -2230,45 +2864,47 @@ func _draw_planned_paths(show: bool) -> void:
 		_add_attack_arc(_insert_state.player_tile, hovered_tile)
 
 
-## Planned ranged attack: the same red arc, drawn in full (nothing for melee).
-func _add_attack_arc(from: int, to: int) -> void:
+## Planned ranged attack: the same red arc (or [color]), drawn in full (nothing for melee). Planned-path markers go
+## under [parent] (the plan's by default).
+func _add_attack_arc(from: int, to: int, parent: Node3D = null, color: Color = AttackArc.COLOR) -> void:
 	if Hex.distance(Hex.coords(from), Hex.coords(to)) <= 1:
 		return
 	var arc := AttackArc.new()
-	_path_dots.add_child(arc)
-	arc.setup(board.cell_top_local(Hex.coords(from)), board.cell_top_local(Hex.coords(to)))
+	(parent if parent else _path_dots).add_child(arc)
+	arc.setup(board.cell_top_local(Hex.coords(from)), board.cell_top_local(Hex.coords(to)), 1.0, color)
 
 
-func _add_dotted_path(from: int, path: Array[int]) -> void:
+func _add_dotted_path(from: int, path: Array[int], parent: Node3D = null, mesh: Mesh = null) -> void:
 	var points: Array[Vector3] = [_path_point(from)]
 	for tile_id in path:
 		points.append(_path_point(tile_id))
 	for i in range(1, points.size()):
 		var steps := maxi(1, int(points[i - 1].distance_to(points[i]) / PATH_DOT_SPACING))
 		for s in steps:
-			_add_marker(_dot_mesh, points[i - 1].lerp(points[i], float(s) / steps))
+			_add_marker(mesh if mesh else _dot_mesh, points[i - 1].lerp(points[i], float(s) / steps), Basis.IDENTITY, parent)
 
 
-func _add_teleport_arrows(from: int, to: int) -> void:
+func _add_teleport_arrows(from: int, to: int, parent: Node3D = null, mesh: Mesh = null) -> void:
 	var a := _path_point(from)
 	var b := _path_point(to)
 	var direction := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
 	var facing := Basis.looking_at(direction)
+	var arrow: Mesh = mesh if mesh else _arrow_mesh
 	# Out of the start, and ending just short of the target's centre
-	_add_marker(_arrow_mesh, a + direction * 0.12, facing)
-	_add_marker(_arrow_mesh, b - direction * (ARROW_LENGTH + 0.05), facing)
+	_add_marker(arrow, a + direction * 0.12, facing, parent)
+	_add_marker(arrow, b - direction * (ARROW_LENGTH + 0.05), facing, parent)
 
 
 func _path_point(tile_id: int) -> Vector3:
 	return board.cell_top_local(Hex.coords(tile_id)) + Vector3.UP * 0.08
 
 
-func _add_marker(mesh: Mesh, at: Vector3, facing: Basis = Basis.IDENTITY) -> void:
+func _add_marker(mesh: Mesh, at: Vector3, facing: Basis = Basis.IDENTITY, parent: Node3D = null) -> void:
 	var marker := MeshInstance3D.new()
 	marker.mesh = mesh
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	marker.transform = Transform3D(facing, at)
-	_path_dots.add_child(marker)
+	(parent if parent else _path_dots).add_child(marker)
 
 
 func _refresh_list() -> void:
@@ -2280,6 +2916,11 @@ func _refresh_list() -> void:
 		list.append(_action_entry(actions[i], ActionList.PLAYED if i < _played else ActionList.SET))
 	if not draft.is_empty() and (not _editing or _edit_index >= actions.size()):
 		list.append(draft)
+	# What the enemies are forecast to do once the plan has played out
+	if state == State.PLAN:
+		var forecast := _intent_entry()
+		if not forecast.is_empty():
+			list.append(forecast)
 	# Enemy attacks follow the plan as read-only entries
 	for entry in _enemy_log:
 		if entry[0] != "":
@@ -2300,35 +2941,44 @@ func _action_entry(action: PlannedAction, status: StringName) -> Dictionary:
 func _draft_entry() -> Dictionary:
 	if state != State.PLAN or _insert_state == null:
 		return {}
-	var probe: PlannedAction
-	if _dashing:
-		if _reachable.has(hovered_tile):
-			probe = DashAction.new(_dashing, hovered_tile)
-		else:
+	var probe := _draft_probe()
+	if probe == null:
+		if _dashing:
 			return {title = tr("PLAN_DRAFT_DASH") % _dashing.display_name, detail = tr("DETAIL_DASH") % _dashing.reach,
 					kind = DieFace.Category.MOVE, status = ActionList.ACTIVE}
-	else:
 		match _selected_category():
 			DieFace.Category.MOVE:
-				if _reachable.has(hovered_tile):
-					probe = MoveAction.new(selected, hovered_tile)
-				elif _move_ctx:
-					var teleport := _move_ctx.teleport
-					return {title = tr("PLAN_DRAFT_TELEPORT" if teleport else "PLAN_DRAFT_MOVE") % dice_value(selected),
+				if _move_ctx:
+					var draft := "PLAN_DRAFT_TELEPORT" if _move_ctx.teleport else "PLAN_DRAFT_CHARGE" if _move_ctx.charge else "PLAN_DRAFT_MOVE"
+					return {title = tr(draft) % dice_value(selected),
 							detail = move_breakdown(selected, _move_ctx), kind = DieFace.Category.MOVE, status = ActionList.ACTIVE}
 			DieFace.Category.ATTACK:
-				if _targets.has(hovered_tile):
-					probe = AttackAction.new(selected, board.get_piece(hovered_tile), _armed)
-				else:
-					var ctx := player_attack_context(null, selected, _armed, _first_planned(), _insert_state.player_tile, _insert_state.boosts)
-					return {title = tr("PLAN_DRAFT_ATTACK") % dice_value(selected), detail = attack_sum_text(ctx, selected),
-							kind = DieFace.Category.ATTACK, status = ActionList.ACTIVE}
+				var ctx := player_attack_context(null, selected, _armed, _first_planned(), _insert_state.player_tile, _insert_state.boosts,
+						_insert_state.moved_since_attack)
+				return {title = tr("PLAN_DRAFT_ATTACK") % dice_value(selected), detail = attack_sum_text(ctx, selected),
+						kind = DieFace.Category.ATTACK, status = ActionList.ACTIVE}
 	if probe and probe.simulate(_insert_state.copy(), self):
 		return _action_entry(probe, ActionList.ACTIVE)
 	# Editing with every die put down: the action as it was
 	if _editing:
 		return _action_entry(_editing, ActionList.ACTIVE)
 	return {}
+
+
+## The action the selected dice (or the armed move active) would make on the hovered tile or target, or null.
+func _draft_probe() -> PlannedAction:
+	if state != State.PLAN or _insert_state == null:
+		return null
+	if _dashing:
+		return DashAction.new(_dashing, hovered_tile) if _reachable.has(hovered_tile) else null
+	match _selected_category():
+		DieFace.Category.MOVE:
+			if _reachable.has(hovered_tile):
+				return MoveAction.new(selected, hovered_tile)
+		DieFace.Category.ATTACK:
+			if _targets.has(hovered_tile):
+				return AttackAction.new(selected, board.get_piece(hovered_tile), _armed)
+	return null
 
 
 ## The attack being planned (selected attack dice and armed actives), aimed at the hovered target if any.
@@ -2346,7 +2996,8 @@ func _refresh_attack_preview() -> void:
 	var chosen: Array[DieResult] = []
 	for i in dice:
 		chosen.append(results[i])
-	var ctx := player_attack_context(target, dice, _armed, _first_planned(), _insert_state.player_tile, _insert_state.boosts)
+	var ctx := player_attack_context(target, dice, _armed, _first_planned(), _insert_state.player_tile, _insert_state.boosts,
+			_insert_state.moved_since_attack)
 	# An ice shield counts as health to get through, and so does defence unless the attack pierces
 	var target_hp: int = 0
 	if target:
@@ -2368,6 +3019,8 @@ func _hint() -> String:
 		return tr("HINT_BLOCK_OR_TAKE_HIT") % [_blocking.data.display_name, _blocking_damage]
 	if _hint_note != "" and state == State.PLAN:
 		return _hint_note
+	if _rerolling and state == State.PLAN:
+		return tr("HINT_REROLL") % _reroll_selected.size()
 	match state:
 		State.ROLL:
 			return tr("HINT_ROLLING")
@@ -2392,6 +3045,10 @@ func _hint() -> String:
 			return tr("HINT_MOVE_TELEPORT_LOST") % dice_value(selected)
 		if _move_ctx and _move_ctx.teleport:
 			return tr("HINT_TELEPORT") % _move_ctx.budget
+		if _move_ctx and _move_ctx.charge:
+			return tr("HINT_CHARGE") % [_move_ctx.budget, CHARGE_DAMAGE]
+		if is_charge_lost(selected):
+			return tr("HINT_MOVE_CHARGE_LOST") % dice_value(selected)
 		var frozen_note := " " + tr("HINT_FROZEN_NOTE") % dice_value(selected) if player.frozen and _move_ctx and not _move_ctx.teleport else ""
 		return tr("HINT_MOVE") % [_move_ctx.budget if _move_ctx else dice_value(selected), frozen_note]
 	if _dashing:
@@ -2409,11 +3066,14 @@ func _hint() -> String:
 
 var _dot_mesh: SphereMesh
 var _arrow_mesh: ArrayMesh
+var _intent_arrow_mesh: ArrayMesh
 
 
 func _create_previews() -> void:
 	if _path_dots and is_instance_valid(_path_dots):
 		_path_dots.queue_free()
+	if _intent_root and is_instance_valid(_intent_root):
+		_intent_root.queue_free()
 	if _ghost and is_instance_valid(_ghost):
 		_ghost.queue_free()
 	_path_dots = Node3D.new()
@@ -2428,6 +3088,15 @@ func _create_previews() -> void:
 	_dot_mesh.rings = 4
 	_dot_mesh.material = material
 	_arrow_mesh = _create_arrow_mesh(material)
+
+	# Enemy intents: blink arrows in their own colour (paths are PathLines)
+	_intent_root = Node3D.new()
+	board.add_child(_intent_root)
+	_intents.clear()
+	_intent_key = ""
+	var intent_material: StandardMaterial3D = material.duplicate()
+	intent_material.albedo_color = INTENT_COLOR
+	_intent_arrow_mesh = _create_arrow_mesh(intent_material)
 
 	# Ghost of the player at the planned end position
 	_ghost = Cutout.new()
@@ -2448,9 +3117,12 @@ func reset() -> void:
 	selected.clear()
 	_end_state = null
 	_editing = null
+	_end_reroll_pick()
+	_banked.clear()
 	_set_state(State.IDLE)
 	if _order_prompt:
 		_order_prompt.hide_button()
+		_reroll_prompt.hide_button()
 		_equipment_bar.hide_bar()
 	if dice_tray:
 		await dice_tray.clear()
@@ -2487,8 +3159,7 @@ func _pool() -> Array[DieType]:
 	if debug_pool.size() > 0:
 		types = debug_pool.duplicate()
 	else:
-		for id in SaveManager.run_data.dice:
-			types.append(Database.get_content("dice", id))
+		types = SaveManager.run_data.pool_types()
 	# Extra dice from abilities (e.g. armour) come after the pool, so pool indices stay put
 	for ability in abilities():
 		types.append_array(ability.extra_dice())

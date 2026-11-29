@@ -14,10 +14,11 @@ id = &"blur"
 script = ExtResource("3_dash_ability")
 id = &"rift_step"
 active = true
-cooldown = 3
+charge_cost = 10
 use = 3
-reach = 5
+reach = 6
 boosts = Array[StringName]([&"crit"])
+damage = 6
 
 [resource]
 script = ExtResource("2_character")
@@ -25,6 +26,6 @@ id = &"void_dancer"
 order = 6
 tint = Color(0.7, 0.55, 1, 1)
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
-starting_dice = Array[StringName]([&"movement", &"defence", &"attack", &"rift", &"rift"])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"rift", &"veil"])
 starts_unlocked = false
 texture = ExtResource("tex")

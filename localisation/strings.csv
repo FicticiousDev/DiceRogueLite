@@ -14,10 +14,13 @@ BTN_ENEMIES_FIRST,ENEMIES GO FIRST,
 BTN_EQUIP,EQUIP,
 BTN_LEAVE_LEVEL,LEAVE LEVEL,
 BTN_LEAVE_IT,LEAVE IT,
+BTN_SACRIFICE,SACRIFICE,
+BTN_UPGRADE,UPGRADE,
 BTN_MAIN_MENU,MAIN MENU,
 BTN_PLAY,PLAY,
 BTN_REPLACE,REPLACE,
 BTN_REPLACE_PAIR,REPLACE  %s → %s,Placeholders: %s %s
+BTN_REROLL,RE-ROLL,
 BTN_SWAP,SWAP,
 BTN_SWAP_PAIR,SWAP  %s → %s,Placeholders: %s %s
 BTN_PLAY_TURN,PLAY TURN,
@@ -98,8 +101,7 @@ DIALOG_UNUSED_DICE_ONE,"1 die will be discarded.
 Commit anyway?",
 DIALOG_UNUSED_DICE_TITLE,UNUSED DICE,
 HUD_ABILITY_READY,READY,
-HUD_ABILITY_WAIT_MANY,%d TURNS,
-HUD_ABILITY_WAIT_ONE,1 TURN,
+HUD_ABILITY_CHARGE,CHARGE %d/%d,"Placeholders: %d charge so far, %d charge needed"
 HUD_ABILITY_PASSIVE,PASSIVE,Status of an always-on ability in its button tooltip
 HUD_ATTACK_RANGE,Attack range,
 HUD_BANK,Bank,Tooltip title
@@ -126,6 +128,7 @@ HINT_CLEAR_SHOP_BANK,"Click the shop or the bank to use them, then LEAVE LEVEL t
 HINT_DASH,"%s: click a highlighted tile (up to %d away, in line of sight).  Right-click to cancel.",Placeholders: %s %d
 HINT_DEFEATED,Defeated.,
 HINT_DEFENCE_NOT_PLANNED,Defence dice aren't planned: they're kept to block hits this turn.,
+HINT_BLANK_FACE,Blank faces do nothing.,
 HINT_EDITING,"Editing: choose dice, then a target.  Right-click to cancel.",
 HINT_ENEMIES_ACTED,"The enemies have acted.  Click dice to plan moves and attacks, then PLAY TURN.  Defence dice are kept to block retaliation.",
 HINT_ENEMY_TURN,Enemy turn...,
@@ -133,18 +136,56 @@ HINT_FROZEN_NOTE,(frozen: half of %d),
 HINT_LEVEL_CLEAR,Level clear!,
 HINT_MOVE,Move %d%s: click a highlighted tile.  Click more movement dice to combine them.  Right-click to cancel.,Placeholders: %d %s
 HINT_MOVE_TELEPORT_LOST,Move %d: teleport lost by combining with normal movement.  Click a highlighted tile.  Right-click to cancel.,Placeholders: %d
+HINT_MOVE_CHARGE_LOST,Move %d: charge lost by combining with movement dice without charge.  Click a highlighted tile.  Right-click to cancel.,Placeholders: %d
 HINT_PLAN,"Click dice to plan moves and attacks, then PLAY TURN.  Defence dice are kept to block hits.",
 HINT_PLAN_OR_ENEMIES_FIRST,"Click dice to plan moves and attacks, then PLAY TURN, or let the enemies go first.  Defence dice are kept to block hits.",
 HINT_RANGE_LOST_NOTE,Range lost by combining with dice without it.,
+HINT_REROLL,"Re-roll: click the dice to roll again (%d picked), then press RE-ROLL.  The rest are banked: they can't be re-rolled again this turn.  Right-click to cancel.",Placeholders: %d dice picked
+HINT_REROLL_BANKED,That die is banked: it was kept back from an earlier re-roll this turn.,
+HINT_REROLL_USED,Only unused dice can be re-rolled.,
 HINT_RESOLVING,Resolving your actions...,
 HINT_ROLLING,Rolling...,
+INTENT_SUMMARY,Enemy turn: up to %d damage,"Forecast after the turn plan: the most the enemies can deal you, before blocks and misses. Placeholders: %d"
+INTENT_SUMMARY_NONE,Enemy turn: no attacks on you,
+INTENT_STEADY,Standing firm: every hit blocked by %d more,Last line of the enemy forecast while the plan keeps the player standing firm. Placeholders: %d
+INTENT_LINE,%s: %s,"One enemy's forecast turn. Placeholders: %s enemy name, %s what it does (INTENT_* phrases joined by commas)"
+INTENT_STUNNED,stunned,
+INTENT_RESTING,sits out,
+INTENT_MOVES,moves closer,
+INTENT_WAITS,waits,
+INTENT_ATTACKS_ONE,attacks for %d,Placeholders: %d damage
+INTENT_ATTACKS_MANY,attacks %d times for %d,"Placeholders: %d number of attacks, %d damage each"
+INTENT_AREA,%s for %d,"An area attack. Placeholders: %s INTENT_NOTE_* name, %d damage to everything on it"
+INTENT_LABEL_ONE,%d,Forecast damage shown at an enemy's feet. Placeholders: %d damage
+INTENT_LABEL_MANY,%d ×%d,"Placeholders: %d damage, %d number of attacks"
+INTENT_NOTE_AVALANCHE,avalanche,
+INTENT_NOTE_CHARGE,charge,
+INTENT_NOTE_DIVES,dives,
+INTENT_NOTE_FLAME_BURST,flame burst,
+INTENT_NOTE_KNOCKBACK,knocks you back,
+INTENT_NOTE_SUMMONS,calls minions,
+INTENT_NOTE_TELEPORTS,teleports away,
+INTENT_NOTE_THROW,thrown,
+INTENT_NOTE_CHARGES,charges %d times,Used in INTENT_AREA. Placeholders: %d charges this turn
+INTENT_NOTE_EXPLODES,explodes,"Bomber's blast, used in INTENT_AREA"
+INTENT_NOTE_FUSE,lights its fuse,
+INTENT_NOTE_WARDS,shields the enemies next to it (+%d),Placeholders: %d shield each
+INTENT_NOTE_HEALS,heals %s for %d,"Placeholders: %s enemy name, %d health"
 HINT_RUN_COMPLETE,Run complete!,
 HINT_STUNNED_LOSE_TURN,You are stunned and lose this turn.,
 HINT_TELEPORT,Teleport %d: click a highlighted tile in line of sight.  Right-click to cancel.,Placeholders: %d
+HINT_CHARGE,Charge %d: click a highlighted tile in a straight line. Each enemy passed takes %d damage.  Right-click to cancel.,Placeholders: %d %d
 POPUP_AVALANCHE,AVALANCHE,
 POPUP_DIVE,DIVE,
 POPUP_PINNED,PINNED,
 POPUP_THROW,THROW,
+POPUP_MOMENTUM,MOMENTUM,Moved far enough for the next attack's momentum bonus
+POPUP_STEADY,STEADY +%d,Standing firm blocks part of a hit. Placeholders: %d
+POPUP_STEADY_LOST,OFF BALANCE,Moved too far this turn to stand firm
+POPUP_BLAST,BLAST,
+POPUP_FUSE_LIT,FUSE LIT,
+POPUP_WARD,WARD,An enemy shields its neighbours
+POPUP_HEAL,HEAL,An enemy heals an ally
 POPUP_BANKED,%d banked,Placeholders: %d
 POPUP_BLOCKED,BLOCKED,
 POPUP_BURNING,BURNING,
@@ -162,7 +203,7 @@ POPUP_HAZARD,HAZARD,
 POPUP_IMMUNE,IMMUNE,
 POPUP_KILL,KILL,
 POPUP_KNOCKED_ASIDE,KNOCKED ASIDE,
-POPUP_LEVEL_UP,+1 MAX HP  ·  +1 DIE SLOT,
+POPUP_LEVEL_UP,FULLY HEALED,
 POPUP_MISS,MISS,
 POPUP_NEW_FORM,NEW FORM,
 POPUP_NO_EFFECT,No effect,
@@ -194,6 +235,10 @@ NOTE_FLAMES,flames,
 NOTE_FOLLOW_UP,follow-up,
 NOTE_PINNED,pinned,
 NOTE_THROW,thrown,
+NOTE_BLAST,blast,Source of a hit from a bomber's explosion
+NOTE_MOMENTUM,Momentum +%d,Attack bonus for moving first. Placeholders: %d
+NOTE_STEADY,Standing firm +%d,Extra block while the player has barely moved this turn. Placeholders: %d
+NOTE_EXPLODES,Explodes: %d to everything next to it,Turn plan note when an attack kills a bomber with its fuse lit. Placeholders: %d
 NOTE_BLOCKED_BY_SUFFIX,", blocked by %s",
 NOTE_BOSS_RESISTS_INSTA_KILL,Boss resists insta-kill,
 NOTE_CRIT,Crit,
@@ -214,13 +259,16 @@ NOTE_STRIKES_FIRST,Strikes first,
 NOTE_STUNNED_NO_STRIKE,Stunned: no %s,Placeholders: %s
 NOTE_STUNS_IT,Stuns it,
 NOTE_TELEPORT_LOST,Teleport lost: combined with normal movement,
+NOTE_CHARGE_LOST,Charge lost: combined with movement dice without charge,
 PLAN_ATTACK,Attack %d  →  %s  (%d dmg),Placeholders: %d %s %d
 PLAN_INSTA_KILL,Insta-kill  →  %s,Placeholders: %s
 PLAN_MOVE,Move,
 PLAN_TELEPORT,Teleport,
+PLAN_CHARGE,Charge,
 PLAN_INSTA_KILL_SHORT,Insta-kill,
 PLAN_DRAFT_MOVE,Move %d  →  …,Placeholders: %d
 PLAN_DRAFT_TELEPORT,Teleport %d  →  …,Placeholders: %d
+PLAN_DRAFT_CHARGE,Charge %d  →  …,Placeholders: %d
 PLAN_DRAFT_ATTACK,Attack %d  →  …,Placeholders: %d
 PLAN_DRAFT_DASH,%s  →  …,Placeholders: %s
 PREVIEW_AREA,+ area,
@@ -228,6 +276,8 @@ PREVIEW_ARMED,%s armed: choose attack dice,Placeholders: %s
 PREVIEW_BYPASSES_DEFENCE,bypasses defence,
 PREVIEW_DAMAGE,→  %s damage,Placeholders: %s
 PREVIEW_KILL,KILL,
+PREVIEW_KNOCKBACK,knockback,
+PREVIEW_MOMENTUM,momentum +%d,Placeholders: %d
 PREVIEW_PIERCE,pierce %d,Placeholders: %d
 PREVIEW_RANGE_BONUS,range +%d,Placeholders: %d
 PREVIEW_RANGE_LOST,range lost,
@@ -245,8 +295,13 @@ BANNER_CLEARED_ON_TURN,Cleared on turn %d of %d,Placeholders: %d %d
 BANNER_COMPLETE,CHALLENGE COMPLETE,
 BANNER_DEFEAT_WITHIN,Defeat every enemy within %d turns,Placeholders: %d
 BANNER_FAILED,CHALLENGE FAILED,
+BANNER_GOAL_LAST_TURN,TURN GOAL  ·  LAST TURN,
+BANNER_GOAL_MET,TURN GOAL MET,
+BANNER_GOAL_MISSED,TURN GOAL MISSED,
+BANNER_GOAL_PASSED,Turn goal of %d passed: no bonus,Placeholders: %d
 BANNER_LAST_TURN,CHALLENGE  ·  LAST TURN,
 BANNER_TURN_LIMIT_PASSED,Turn limit of %d passed: no challenge reward,Placeholders: %d
+BANNER_TURN_GOAL,TURN GOAL,
 BANNER_TURN_OF,Turn %d of %d,Placeholders: %d %d
 BANNER_TURN_OF_LEFT,Turn %d of %d  ·  %d left after this,Placeholders: %d %d %d
 DETAILS_ATTACK,"Attack %d damage per hit. %d%% chance to crit (double damage), %d%% chance to miss you.",Placeholders: %d %d %d
@@ -269,6 +324,8 @@ HELP_ATTACKS_FIRST,"Strikes first: when you attack it, it hits you before your a
 HELP_ENEMY_POISONED,Poisoned: it takes 1 damage at the start of every enemy turn until it dies.,
 HELP_ENEMY_STUNNED,"Stunned: it can't act until the next round – no first strike, retaliation, move or attack.",
 HELP_FACE_BUFF,Buff: +1 %s,
+HELP_FACE_BLANK,Blank,
+HELP_FACE_BLANK_DESC,Blank: does nothing.,
 HELP_FIRE_HITS,Fiery hits: a hit that damages you sets you on fire – half that damage again (rounded down) at the start of your next turn.,
 HELP_FREEZING_HITS,Freezing hits: a hit that damages you freezes you – your movement is halved (rounded up) on your next turn. Teleporting is not affected.,
 HELP_PLAYER_BURNING,"Burning: you take half the damage of the hit that set you on fire (rounded down) at the start of your next turn, then the flames go out.",
@@ -278,10 +335,12 @@ HELP_PLAYER_STUNNED,"Stunned: you can't act until the next round. Stunned during
 HELP_STUN_IMMUNE,Immune to stun.,
 HELP_SYMBOL_ATTACK,"Attack %d: deals %d damage, less the target's defence. Combine attack dice for one bigger hit.",
 HELP_SYMBOL_BUFF,Buff: +1 to every other rolled %s die this turn (no die goes above %d). Used automatically.,
+HELP_SYMBOL_CHARGE,"Charge: rush in a straight line, ignoring terrain and passing through enemies. Each enemy passed takes %d damage, is knocked aside and dragged along (pinned: +%d). Lost if combined with movement dice without charge.","Placeholders: %d damage, %d pin bonus"
 HELP_SYMBOL_CRIT,Critical: doubles the highest die in the attack – this one or another die combined with it.,
 HELP_SYMBOL_DEFENCE,Defence %d: blocks %d damage from a hit. Kept all turn and spent when you're hit.,
 HELP_SYMBOL_DODGE,Dodge: avoids one whole hit. Kept all turn and spent when you're hit.,
 HELP_SYMBOL_INSTA_KILL,Insta-kill: kills any normal enemy outright. A boss takes %d damage with a crit instead.,
+HELP_SYMBOL_KNOCKBACK,"Knockback: pushes the target 1 tile straight away from you after the hit. With no room behind it, it's pinned instead: +%d damage.",Placeholders: %d
 HELP_SYMBOL_MOVE,Move %d: move up to %d tiles; difficult terrain costs more. Combine move dice to go further.,
 HELP_SYMBOL_PIERCE,"Pierce %d: ignores %d of the target's defence, and deals double damage to an ice shield.",
 HELP_SYMBOL_POISON,Poison: the target takes 1 damage at the start of each enemy turn until it dies.,
@@ -290,10 +349,12 @@ HELP_SYMBOL_STUN,"Stun: the target can't act until the next round – no first s
 HELP_SYMBOL_TELEPORT,"Teleport: blink to any free tile in range and line of sight, ignoring terrain. Lost if combined with normal move dice.",
 SYMBOL_ATTACK,Attack,
 SYMBOL_BUFF,Buff,
+SYMBOL_CHARGE,Charge,
 SYMBOL_CRIT,Crit,
 SYMBOL_DEFENCE,Defence,
 SYMBOL_DODGE,Dodge,
 SYMBOL_INSTA_KILL,Insta-kill,
+SYMBOL_KNOCKBACK,Knockback,
 SYMBOL_MOVE,Move,
 SYMBOL_PIERCE,Pierce,
 SYMBOL_POISON,Poison,
@@ -311,6 +372,21 @@ DICE_POOL_FULL,"Your pool is full (%d / %d). Choose a die to swap out for it, or
 DICE_POOL_HINT,Drag a die to turn it  ·  click one to see all six faces,
 DICE_POOL_TITLE,YOUR DICE  %d / %d,Placeholders: %d %d
 DICE_SWAP_OUT,SWAP OUT,
+DIE_UPGRADED_NAME,%s +%d,"A die with face upgrades. Placeholders: %s die name, %d upgrades"
+UPGRADE_TITLE,FACE UPGRADE,
+UPGRADE_PICK_DIE,Choose a die to upgrade,
+UPGRADE_CHOOSE,CHOOSE,
+UPGRADE_HINT,"An upgrade adds one symbol to a face: one more of its number, or a new effect. A face holds up to %d symbols.",Placeholders: %d
+UPGRADE_PICK_FACE,"Choose a face, then what to add",
+UPGRADE_OPTION_MORE,+1 %s,Upgrade option: one more of a symbol the face has. Placeholders: %s symbol name
+UPGRADE_OPTION_ADD,Add %s,Upgrade option: a new effect. Placeholders: %s symbol name
+UPGRADE_RARITY_UP,%s → %s,The die’s rarity before and after. Placeholders: %s %s
+UPGRADE_SOURCE_COUNT,%s  ·  %d of %d,"Placeholders: %s reward source, %d %d"
+UPGRADE_PERMANENT_TITLE,PERMANENT UPGRADE,
+UPGRADE_PERMANENT_SOURCE,Kept by the %s’s starting dice in every run from now on  ·  %d of %d,"Placeholders: %s character name, %d %d"
+UPGRADE_CARD_SIGN,+1,
+UPGRADE_CARD_NAME,Face upgrade,
+UPGRADE_CARD_DESC,"Add one symbol to a face of one of your dice, for the rest of the run. Each one you buy makes the next dearer.",
 DESIGNER_DESIGN,DESIGN,
 DESIGNER_FINISH,FINISH,
 DESIGNER_LOCKED,Locked,
@@ -332,6 +408,7 @@ REWARD_BOSS,Boss reward,
 REWARD_CHALLENGE,Challenge reward,
 REWARD_FOUND_IN_CHEST,Found in a chest,
 REWARD_LEVEL_CLEAR,Level clear reward,
+REWARD_TURN_GOAL,Turn goal reward,
 SHOP_BUY,BUY  ·  %d gold,Placeholders: %d
 SHOP_GOLD_TO_SPEND,%d gold to spend,Placeholders: %d
 SHOP_INFO,You only pay for what you keep: a full pool or slot lets you swap or leave it.,
@@ -355,6 +432,7 @@ GAMEOVER_DICE_IN_POOL,Dice in pool,
 GAMEOVER_DICE_OBTAINED,Dice obtained,
 GAMEOVER_ENEMIES_DEFEATED,Enemies defeated,
 GAMEOVER_ENEMY_MISSES,Enemy misses,
+GAMEOVER_FACES_UPGRADED,Faces upgraded,
 GAMEOVER_GOLD_EARNED,Gold earned,
 GAMEOVER_GOLD_SPENT,Gold spent,
 GAMEOVER_ITEMS_OBTAINED,Items obtained,
@@ -368,7 +446,7 @@ Unlocked:",
 UNLOCK_DIE_DESIGN_REWARD,%s die design,Placeholders: %s
 UNLOCK_FOR_GOOD,"Unlocked for good: from now on it can turn up in rewards, chests and shops.",
 UNLOCK_TITLE,UNLOCKED!,
-CHARACTER_PICKER_INFO,"Every character starts with a Movement, a Defence and an Attack die plus their own unique die, shown on their card.",
+CHARACTER_PICKER_INFO,"Every character starts with two Movement, two Defence and two Attack dice plus two dice of their own, shown on their card.",
 CHARACTER_PICKER_TITLE,CHOOSE YOUR CHARACTER,
 CHARACTER_RANGE,Range %d,Placeholders: %d
 CHARACTER_MELEE,Melee,
@@ -376,6 +454,7 @@ CHARACTER_HP,%d HP,Character card max health. Placeholders: %d
 CHARACTER_LOCKED_HEADING,LOCKED,
 CHARACTER_TO_UNLOCK,To unlock: %s,Placeholders: %s
 CHARACTER_PROGRESS,Progress: %s,Placeholders: %s
+CHARACTER_PERMANENT_UPGRADES,Permanent upgrades: %d / %d,Placeholders: %d %d
 CHARACTER_BOSS_DEFEATED,Boss of %s – defeated with this character.,Boss gem tooltip. Placeholders: %s biome name
 CHARACTER_BOSS_UNDEFEATED,Boss of %s – not yet defeated with this character.,Boss gem tooltip. Placeholders: %s biome name
 TILE_HAZARD,%d damage each turn,Placeholders: %d. Hazardous terrain: damage to a piece that starts its turn there
@@ -408,7 +487,7 @@ MAP_TITLE,MAP,
 EXIT_CHOICE_TITLE,Choose your path,
 LOADING_COMPILING_SHADERS,Compiling shaders,
 SACRIFICE_ACCEPT_DEFEAT,ACCEPT DEFEAT,
-SACRIFICE_INFO,That hit would kill you. Sacrifice a die to survive it - the die is gone for the rest of the run.,
+SACRIFICE_INFO,That hit would kill you. Sacrifice a die to survive it - the die is gone for the rest of the run. Only once per level.,
 SACRIFICE_TITLE,LAST STAND,
 ACTION_DELETE,Delete,
 ACTION_EDIT,Edit,
@@ -435,14 +514,23 @@ No pool to hit you from: calls 2 Brood Spawn beside it instead (at most 4 at a t
 Damage sends it under at once, leaving a Brood Spawn behind; it comes up in another pool on its next turn",
 ENEMY_BROOD_MOTHER_NAME,Brood Mother,
 ENEMY_BRUTE_NAME,Brute,
+ENEMY_BOMBER_DESC,"No attack: walks up to you
+Ends a move within 2 tiles of you: lights its fuse
+Next turn it moves, then explodes: 4 damage to everything next to it, destroying itself
+Killed with its fuse lit, it explodes at once",
+ENEMY_BOMBER_NAME,Bomber,
 ENEMY_CASTER_NAME,Caster,
+ENEMY_CHARGER_DESC,"Never walks: charges up to 4 tiles in a straight line towards you
+Every piece in the way takes its attack and is knocked aside (no room to the side: pinned, +1 damage)",
+ENEMY_CHARGER_NAME,Charger,
 ENEMY_COLOSSUS_DESC,"An ice shield takes damage before its health and recovers 3 each round it takes none
 Armour piercing attacks deal double damage to the shield
+Attacks twice each turn
 Shield up: closes in and attacks from adjacent
 Shield broken: keeps away and attacks from range
 A landed hit freezes you: half movement next turn
 Once its shield first breaks, every 3 turns it marks an avalanche 3 tiles wide and 3 deep towards you
-The avalanche lands at the start of its next turn: 5 damage to everything still on it",
+The avalanche lands at the start of its next turn: 7 damage to everything still on it",
 ENEMY_COLOSSUS_NAME,Colossus,
 ENEMY_EMBER_NAME,Ember,
 ENEMY_GRUNT_NAME,Grunt,
@@ -451,15 +539,19 @@ ENEMY_HOWLER_NAME,Howler,
 ENEMY_JUGGERNAUT_NAME,Juggernaut,
 ENEMY_LEECH_NAME,Leech,
 ENEMY_LURKER_NAME,Lurker,
-ENEMY_OVERLORD_DESC,"Emptying a health segment teleports it to the marked tile furthest from you and calls a Void Husk on the closest
-Alternates form after each teleport: ranged (range 4, attack 3, def 1) and melee (attack 4, move 3, def 2)
+ENEMY_MENDER_DESC,"No attack: keeps as far from you as it can
+Each turn heals the most wounded enemy within 4 tiles (line of sight) by 2",
+ENEMY_MENDER_NAME,Mender,
+ENEMY_OVERLORD_DESC,"Attacks twice each turn
+Emptying a health segment teleports it to the marked tile furthest from you and calls a Void Husk on the closest
+Alternates form after each teleport: ranged (range 4, attack 6, def 1) and melee (attack 8, move 3, def 2)
 Ranged form: a landed hit, even a blocked one, pulls you 1 tile towards it
 Melee form: its hits ignore 1 of your block",
 ENEMY_OVERLORD_MINION_NAME,Void Husk,
 ENEMY_OVERLORD_NAME,Overlord,
-ENEMY_OVERSEER_DESC,"Never walks: charges up to 5 tiles in a straight line towards you, ending at a wall
+ENEMY_OVERSEER_DESC,"Never walks: charges twice each turn, up to 6 tiles in a straight line towards you, ending at a wall
 Every piece in the way takes an attack, is knocked aside and dragged along beside the charge for up to 2 tiles (no room to the side: pinned, +1 damage)
-Ends the charge next to you: hits you again for 3
+Ends a charge next to you: hits you again for 5
 The tiles it charges through turn to difficult terrain until the end of the next round
 At half health calls 6 Dust Raiders, one on each side of the arena",
 ENEMY_OVERSEER_MINION_NAME,Dust Raider,
@@ -468,6 +560,9 @@ ENEMY_RUNT_NAME,Runt,
 ENEMY_SCORCHER_NAME,Scorcher,
 ENEMY_SENTINEL_NAME,Sentinel,
 ENEMY_SHADE_NAME,Shade,
+ENEMY_SHIELDBEARER_DESC,"Moves next to as many other enemies as it can
+Each turn gives every enemy next to it 1 ice shield, up to 2",
+ENEMY_SHIELDBEARER_NAME,Shieldbearer,
 ENEMY_SLINGER_NAME,Slinger,
 ENEMY_SPITTER_NAME,Spitter,
 ENEMY_STALKER_NAME,Stalker,
@@ -487,43 +582,43 @@ BIOME_BADLANDS_NAME,Badlands,
 BIOME_FROST_NAME,Frost,
 BIOME_GRASSLANDS_NAME,Grasslands,
 BIOME_MARSH_NAME,Marsh,
-ABILITY_AMBUSH_DESC,Every 3 turns: double the highest die of one attack (stacks with a crit).,
+ABILITY_AMBUSH_DESC,When charged: double the highest die of one attack (stacks with a crit).,
 ABILITY_AMBUSH_NAME,Ambush,
 ABILITY_ANTIDOTE_DESC,"Once per level, as an action: cure poison.",
 ABILITY_ANTIDOTE_NAME,Antidote,
 ABILITY_ARCANE_DESC,Passive: your attacks ignore enemy defence.,
 ABILITY_ARCANE_NAME,Arcane,
-ABILITY_ARMOUR_PIERCER_DESC,"Every 3 turns, as an action: your attacks for the rest of the turn ignore defence.",
+ABILITY_ARMOUR_PIERCER_DESC,"When charged, as an action: your attacks for the rest of the turn ignore defence.",
 ABILITY_ARMOUR_PIERCER_NAME,Armour Piercer,
-ABILITY_BLAST_DESC,Every 3 turns: an attack also hits every tile next to the target for the same damage.,
+ABILITY_BLAST_DESC,When charged: an attack also hits every tile within 2 of the target for the same damage.,
 ABILITY_BLAST_NAME,Blast,
 ABILITY_BLINK_DESC,"Passive: every move is a teleport – any free tile in range and line of sight, terrain ignored.",
 ABILITY_BLINK_NAME,Blink,
 ABILITY_BLUR_DESC,Passive: enemy attacks are twice as likely to miss you.,
 ABILITY_BLUR_NAME,Blur,
-ABILITY_BULWARK_DESC,Passive: every defence die you roll gets +1 shield.,
+ABILITY_BULWARK_DESC,Passive: standing firm (not moved this turn) blocks 2 of every hit instead of 1.,
 ABILITY_BULWARK_NAME,Bulwark,
 ABILITY_CHAIN_ARMOUR_DIE_DESC,Passive: rolls an extra die every turn showing 2 shields.,
 ABILITY_CHAIN_ARMOUR_DIE_NAME,Defence 2 die,
-ABILITY_DEADEYE_DESC,"Passive: +1 damage against enemies 3 tiles away, +2 at 4 and +3 at 5 or more, added after crits.",
+ABILITY_DEADEYE_DESC,"Passive: +1 damage against enemies 4 or more tiles away, added after crits; -1 against an adjacent enemy.",
 ABILITY_DEADEYE_NAME,Deadeye,
-ABILITY_IGNITE_DESC,Every 3 turns: an attack sets what it hits on fire - half the damage dealt again at the start of the next round.,
+ABILITY_IGNITE_DESC,When charged: an attack sets what it hits on fire - half the damage dealt again at the start of the next round.,
 ABILITY_IGNITE_NAME,Ignite,
-ABILITY_INNER_PEACE_DESC,"Passive: heal 1 at the end of every round, even when you took damage.",
+ABILITY_INNER_PEACE_DESC,Passive: heal 2 at the end of every round.,
 ABILITY_INNER_PEACE_NAME,Inner Peace,
 ABILITY_IRON_WALL_DESC,Passive: you always roll an extra defence die showing 2.,
 ABILITY_IRON_WALL_NAME,Iron Wall,
-ABILITY_LEAP_DESC,"Every 3 turns: leap up to 4 tiles (like a teleport), dealing 3 damage to every enemy you leap over.",
+ABILITY_LEAP_DESC,"When charged: leap up to 5 tiles (like a teleport), dealing 7 damage to every enemy you leap over.",
 ABILITY_LEAP_NAME,Leap,
 ABILITY_MEND_DESC,"Once per level, as an action: heal 2 health (or cure poison).",
 ABILITY_MEND_NAME,Mend,
-ABILITY_NIMBLE_DESC,Passive: every movement die you roll gets +1 move.,
+ABILITY_NIMBLE_DESC,Passive: momentum needs only 1 tile of movement and adds +3 to the attack instead of +1.,
 ABILITY_NIMBLE_NAME,Nimble,
 ABILITY_PADDED_ARMOUR_DIE_DESC,Passive: rolls an extra die every turn showing 1 shield.,
 ABILITY_PADDED_ARMOUR_DIE_NAME,Defence 1 die,
 ABILITY_PLATE_ARMOUR_DIE_DESC,Passive: rolls an extra die every turn showing 4 shields.,
 ABILITY_PLATE_ARMOUR_DIE_NAME,Defence 4 die,
-ABILITY_PRECISION_DESC,Once per level: the highest die of one attack crits (stacks with other crits).,
+ABILITY_PRECISION_DESC,Twice per level: the highest die of one attack crits (stacks with other crits).,
 ABILITY_PRECISION_NAME,Precision,
 ABILITY_PURIFIED_DESC,Passive: you can't be poisoned.,
 ABILITY_PURIFIED_NAME,Purified,
@@ -531,17 +626,17 @@ ABILITY_PURITY_DESC,"Once per level, as an action: remove poison and stun. Also 
 ABILITY_PURITY_NAME,Purity,
 ABILITY_QUICK_STRIKE_DESC,"Passive: you always strike first, even against enemies that strike first, and your first attack each turn is a crit.",
 ABILITY_QUICK_STRIKE_NAME,Quick Strike,
-ABILITY_REDIRECT_DESC,"Every 3 turns, when an enemy strikes back: send its hit to any enemy as close to you as the striker is.",
+ABILITY_REDIRECT_DESC,"When charged and an enemy strikes back: send its hit, tripled, to any enemy as close to you as the striker is.",
 ABILITY_REDIRECT_NAME,Redirect,
-ABILITY_RIFT_STEP_DESC,Every 3 turns: teleport up to 5 tiles; your next attack this turn is a crit.,
+ABILITY_RIFT_STEP_DESC,"When charged: teleport up to 6 tiles, dealing 6 damage to every enemy you pass over; your next attack this turn is a crit.",
 ABILITY_RIFT_STEP_NAME,Rift Step,
 ABILITY_SANCTIFIED_DESC,Passive: you can't be stunned or poisoned.,
 ABILITY_SANCTIFIED_NAME,Sanctified,
 ABILITY_SCALE_ARMOUR_DIE_DESC,Passive: rolls an extra die every turn showing 3 shields.,
 ABILITY_SCALE_ARMOUR_DIE_NAME,Defence 3 die,
-ABILITY_SHIELD_BLOCK_DESC,Every 3 turns: completely block one attack.,
+ABILITY_SHIELD_BLOCK_DESC,When charged: completely block one attack.,
 ABILITY_SHIELD_BLOCK_NAME,Shield Block,
-ABILITY_SHIELD_CHARGE_DESC,"Every 3 turns: charge up to 3 tiles (like a teleport), dealing 3 damage that ignores defence to every enemy in the way and knocking them aside (+1 damage to any with no room to go).",
+ABILITY_SHIELD_CHARGE_DESC,"When charged: charge up to 4 tiles (like a teleport), dealing 6 damage that ignores defence to every enemy in the way and knocking them aside (+1 damage to any with no room to go).",
 ABILITY_SHIELD_CHARGE_NAME,Shield Charge,
 ABILITY_SMOKE_DESC,Passive: ranged enemies have 1 less range.,
 ABILITY_SMOKE_NAME,Smoke,
@@ -553,8 +648,8 @@ ABILITY_SWIFT_STEP_DESC,Passive: rolls an extra die every turn showing 1 move.,
 ABILITY_SWIFT_STEP_NAME,Swift Step,
 ABILITY_THUNDER_DESC,Once per level: one attack also stuns its target.,
 ABILITY_THUNDER_NAME,Thunder,
-ABILITY_TITAN_PLATE_DIE_DESC,Passive: rolls an extra die every turn showing 5 shields.,
-ABILITY_TITAN_PLATE_DIE_NAME,Defence 5 die,
+ABILITY_TITAN_PLATE_DIE_DESC,Passive: rolls an extra die every turn showing 6 shields.,
+ABILITY_TITAN_PLATE_DIE_NAME,Defence 6 die,
 ABILITY_WARD_DESC,Once per level: completely block one attack.,
 ABILITY_WARD_NAME,Ward,
 EQUIPMENT_ANTIDOTE_CHARM_NAME,Antidote Charm,
@@ -664,11 +759,16 @@ CHALLENGE_UNLOCK_ACROBAT_DESC,Dodge an attack from every boss.,
 CHALLENGE_UNLOCK_MONK_DESC,Win a run without taking any damage from a boss.,
 CHALLENGE_UNLOCK_PYRO_DESC,Defeat the Tyrant (Ashlands boss) 5 times.,
 CHALLENGE_UNLOCK_SNIPER_DESC,Kill 100 ranged enemies.,
-CHALLENGE_UNLOCK_TANK_DESC,Defeat a boss with only 1 health left and fewer dice than your pool can hold.,
+CHALLENGE_UNLOCK_TANK_DESC,"Defeat a boss with only 1 health left, after sacrificing a die on that level.",
 CHALLENGE_UNLOCK_VOID_DANCER_DESC,Win a run.,
 TIP_ENEMIES_FIRST,Enemies move and attack now. Those that attack can't retaliate on your turn.,
 TIP_ENEMIES_FIRST_UNAVAILABLE,"Only at the start of your turn, before you plan anything, and once per round.",
-TIP_ABILITY_TITLE,%s  ·  %s,"Placeholders: %s ability name, %s status (READY / 2 TURNS / 1/2)"
+TIP_REROLL,"Roll some of your dice again. Press, click the dice to re-roll, then press again. Every die you keep is banked and can't be re-rolled again this turn.",
+TIP_REROLL_PICKING,Picking: click dice to add or remove them. Press again to roll them (with none picked: stop).,
+TIP_REROLL_UNAVAILABLE,"Only while planning, with a re-roll left and unused dice that aren't banked.",
+TIP_REROLL_LEFT,%d LEFT,Re-roll button tooltip status. Placeholders: %d re-rolls left this turn
+TIP_ABILITY_TITLE,%s  ·  %s,"Placeholders: %s ability name, %s status (READY / CHARGE 2/6 / 1/2)"
+TIP_ABILITY_CHARGE,"Needs %d charge. Every turn adds 1, plus 1 for each symbol left unused on your dice.","Placeholders: %d charge needed"
 TIP_ABILITY_USE_ATTACK,Press to arm it while planning: it applies to the next attack you plan. Press again to disarm.,
 TIP_ABILITY_USE_ACTION,Press while planning to add it to your turn plan as its own step.,
 TIP_ABILITY_USE_MOVE,"Press while planning, then click the tile to go to. Press again to cancel.",
@@ -677,6 +777,8 @@ TIP_ATTACK_RANGE,How many tiles away you can attack: 1 is next to you. Range sym
 TIP_BANK,Gold kept between runs. Deposit or withdraw it at a bank.,
 TIP_CHALLENGE,Defeat every enemy within %d turns to earn the challenge reward.,Placeholders: %d
 TIP_CHARACTER_HEALTH,Starts every run with %d health. The run ends when it reaches 0.,Placeholders: %d
+TIP_TURN_GOAL,Defeat every enemy within %d turns for %d bonus gold and a certain die reward. Missing it costs nothing.,"Placeholders: %d turns, %d gold"
+TIP_TURN_GOAL_BOSS,Defeat the boss and every other enemy within %d turns for %d bonus gold and a certain item on top of the boss reward. Missing it costs nothing.,"Placeholders: %d turns, %d gold"
 TIP_DESIGNER_NO_TRIM,This design has no trim. Pick one with a trim to choose its finish.,
 TIP_DIE_FACES,%s  ×%d,"A die face summary and how many faces show it. Placeholders: %s summary, %d count"
 TIP_DIE_TITLE,%s  ·  %s,"Placeholders: %s die name, %s rarity"
@@ -704,6 +806,7 @@ DETAIL_ABILITY_TELEPORTS,%s: every move teleports,Placeholders: %s
 DETAIL_FROZEN,Frozen: halved to %d,Placeholders: %d
 DETAIL_BUFFED,+%d from buffs,Placeholders: %d
 DETAIL_TELEPORT,"Teleport: line of sight, terrain ignored",
+DETAIL_CHARGE,"Charge: straight line, terrain ignored, %d damage to each enemy passed",Placeholders: %d
 DETAIL_PATH_COST,Path cost %d of %d,Placeholders: %d %d
 DETAIL_PENETRATE,Pierce %d,Placeholders: %d
 DETAIL_DEFENCE,vs defence %d,Placeholders: %d
@@ -713,3 +816,15 @@ DETAIL_SHIELD,Ice shield %d,Placeholders: %d
 DETAIL_SHIELD_PIERCED,Ice shield %d (takes double),Placeholders: %d
 DETAIL_HP,HP %d → %d,Placeholders: %d %d
 DETAIL_DASH,"Blink up to %d, hitting enemies on the line",Placeholders: %d
+DETAIL_MOMENTUM_READY,Momentum: your next attack +%d,Placeholders: %d
+DETAIL_STEADY_LOST,Standing firm lost: no extra block this turn,
+DIE_VALOUR_NAME,Valour Die,
+DIE_SHADOW_NAME,Shadow Die,
+DIE_ARCANA_NAME,Arcana Die,
+DIE_PALM_NAME,Palm Die,
+DIE_FLOURISH_NAME,Flourish Die,
+DIE_HAZE_NAME,Haze Die,
+DIE_VEIL_NAME,Veil Die,
+DIE_RAM_NAME,Ram Die,
+DIE_VANTAGE_NAME,Vantage Die,
+DIE_HAMMER_NAME,Hammer Die,

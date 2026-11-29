@@ -10,6 +10,7 @@ const BUMP_SCALE: float = 6.0
 
 ## Symbol centres (0-1 face space) and icon size, by symbol count. Laid out like pips.
 const LAYOUTS: Dictionary = {
+	0: [[], 0.5],
 	1: [[Vector2(0.5, 0.5)], 0.62],
 	2: [[Vector2(0.3, 0.3), Vector2(0.7, 0.7)], 0.42],
 	3: [[Vector2(0.24, 0.24), Vector2(0.5, 0.5), Vector2(0.76, 0.76)], 0.34],

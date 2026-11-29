@@ -5,10 +5,16 @@ extends Node3D
 ## are offered (ExitChoice); the tile (player and all) takes on the chosen level's look and is carried to its start.
 ## The run is saved as each level begins. A new run starts on the character select; death or clearing the final boss
 ## ends it with the run summary. Streaks and the odd die fall through the void behind the board (Backdrop).
-## Clearing a level (shops aside) may award a die before it folds away; chests may hold one too. The pool is
-## capped at RunData.max_dice: a die found with a full pool is swapped in for another or left (DieAward). Defeating
-## a boss raises max health and the pool cap by one, fully heals, clears statuses and always awards a die.
-## Items (EquipmentAward) come from chests, bosses and some challenge rooms (EquipmentLoot).
+## A run starts with eight dice: two each of movement, defence and attack, and the character's own two (with their
+## permanent face upgrades). Rewards are mostly face upgrades (FaceUpgradeScreen): clearing a level (shops aside) may
+## award one before it folds away, and chests may hold one. Ready-made dice come from bosses, chests, challenge rooms
+## and shops; the pool is capped at RunData.max_dice, and a die found with a full pool is swapped in for another or
+## left (DieAward). Defeating a boss fully heals, clears statuses and always gives face upgrades; max health never
+## grows. Items (EquipmentAward) come only from chests, bosses and challenge rooms (EquipmentLoot); a challenge room
+## gives nothing else. Beating the final boss lets the player add a permanent face upgrade to one of the character's
+## starting dice (ProgressionData.permanent_upgrades).
+## Normal and boss levels have a turn goal (LevelData.target_turns, shown by the ChallengeBanner): clearing within it
+## adds bonus gold and makes the level's chance reward certain (a face upgrade on normal levels, the item on boss levels).
 ## Shop levels have a shop and maybe a bank (Building pieces): clicking one once the level is clear opens its menu
 ## (ShopMenu, BankMenu), and the level is only left when the player says so (the turn plan's LEAVE LEVEL button).
 ## Most biomes hide a Mystery piece on one of their levels (RunMap): moving onto or through it before the level is
@@ -22,10 +28,6 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/pieces/player.tscn")
 const PANEL_MARGIN: float = 0.22
 ## Screen fraction kept clear on the other side, for the equipment column
 const EDGE_MARGIN: float = 0.07
-## A level has at most this share of ranged enemies (rounded up), and each ranged type is this much less likely to be
-## drawn than a melee one
-const MAX_RANGED_SHARE: float = 0.25
-const RANGED_WEIGHT: float = 0.5
 ## Chance a normal level has two enemies that can reach the player on the first turn rather than one (challenges: two)
 const TWO_THREATS_CHANCE: float = 0.5
 const LOOT_SHARE: float = 0.2
@@ -39,18 +41,27 @@ const FRAME_HEADROOM: float = 1.8
 const DEBUG_NOT_PLANNING: String = "Only while planning a turn."
 const DEBUG_NOT_READY: String = "Only while planning a turn or once the level is clear."
 
-## Most dice the pool can hold at the start of a run (RunData.max_dice)
-@export var starting_max_dice: int = 5
-## Chance of a new die when a normal level is cleared (bosses always give one)
-@export_range(0.0, 1.0) var die_award_chance: float = 0.53
+## Most dice the pool can hold (RunData.max_dice)
+@export var starting_max_dice: int = 10
+## Chance of a face upgrade when a normal level is cleared
+@export_range(0.0, 1.0) var upgrade_chance: float = 0.65
 ## Chance a chest also holds a die
-@export_range(0.0, 1.0) var chest_die_chance: float = 0.15
-## Chance a chest holds an item instead (never both)
+@export_range(0.0, 1.0) var chest_die_chance: float = 0.1
+## Chance a chest holds an item instead (never two of die, item and upgrade)
 @export_range(0.0, 1.0) var chest_item_chance: float = 0.1
-## Chance a boss also drops an item
-@export_range(0.0, 1.0) var boss_item_chance: float = 0.5
+## Chance a chest holds a face upgrade instead
+@export_range(0.0, 1.0) var chest_upgrade_chance: float = 0.15
+## Face upgrades for defeating a boss
+@export var boss_upgrades: int = 2
 ## Chance a challenge room's reward is an item (at the biome's rarity or higher) rather than a die
 @export_range(0.0, 1.0) var challenge_item_chance: float = 0.5
+## Chance a boss also drops a ready-made die (from the better rarity table)
+@export_range(0.0, 1.0) var boss_die_chance: float = 0.35
+## Chance a boss also drops an item
+@export_range(0.0, 1.0) var boss_item_chance: float = 0.5
+## Bonus gold for meeting a level's turn goal: this plus [member turn_goal_gold_per_difficulty] × the biome's difficulty
+@export var turn_goal_gold: int = 5
+@export var turn_goal_gold_per_difficulty: int = 3
 
 @onready var camera_rig: CameraRig = $CameraRig
 @onready var level_root: Node3D = $Level
@@ -77,6 +88,7 @@ var _challenge: ChallengeBanner
 var _enemy_details: EnemyDetails
 var _award: DieAward
 var _item_award: EquipmentAward
+var _upgrade: FaceUpgradeScreen
 var _unlock_reveal: UnlockReveal
 var _unlock_toast: UnlockToast
 var _attack_preview: AttackPreview
@@ -127,6 +139,8 @@ func _ready() -> void:
 	add_child(_award)
 	_item_award = EquipmentAward.new()
 	add_child(_item_award)
+	_upgrade = FaceUpgradeScreen.new()
+	add_child(_upgrade)
 	_unlock_reveal = UnlockReveal.new()
 	add_child(_unlock_reveal)
 	_unlock_toast = UnlockToast.new()
@@ -160,12 +174,14 @@ func _ready() -> void:
 	load_level()
 
 
-## Sets up a new run for [character_id]: its starting dice, pool cap and full health.
+## Sets up a new run for [character_id]: its starting dice with their permanent upgrades, pool cap and full health.
 func _start_run(character_id: StringName) -> void:
 	var character: CharacterData = Database.get_content("characters", character_id)
 	var run := SaveManager.run_data
 	run.character_id = character_id
-	run.dice.assign(character.starting_dice)
+	run.set_dice([])
+	for i in character.starting_dice.size():
+		run.add_die(String(character.starting_dice[i]), SaveManager.progression_data.starting_upgrades(character_id, i))
 	run.max_dice = starting_max_dice
 	run.max_health = character.max_hp
 	run.health = character.max_hp
@@ -236,6 +252,8 @@ func load_level(carried: HexTile = null) -> void:
 	var level := RunMap.level(run, index)
 	if level.type == LevelData.Type.CHALLENGE:
 		await _challenge.start(turn, level.turn_limit)
+	elif _has_turn_goal(level):
+		await _challenge.start(turn, level.target_turns, true, _turn_goal_tip(level, RunMap.biome(run, index)))
 	_loading = false
 	turn.start_turn()
 
@@ -322,14 +340,15 @@ func _populate(index: int) -> void:
 	_spawn_enemies(biome, rng, enemy_cells, mini(count, enemy_cells.size()), threats)
 
 	var loot_cells := _shuffled(board.get_marker_cells(Board.Marker.LOOT), rng)
-	# Chest dice are fully random each time the level is played, and kept off the level's seeded generator
+	# Chest contents are fully random each time the level is played, and kept off the level's seeded generator
 	var dice_rng := RandomNumberGenerator.new()
 	dice_rng.randomize()
 	for cell in loot_cells.slice(0, _share_of(loot_cells.size(), LOOT_SHARE + LOOT_SHARE_PER_DEPTH * depth, true)):
 		var roll := dice_rng.randf()
 		var die: DieType = DiceLoot.roll(dice_rng, biome.difficulty) if roll < chest_die_chance else null
 		var item: EquipmentData = EquipmentLoot.roll(dice_rng, biome.difficulty) if not die and roll < chest_die_chance + chest_item_chance else null
-		board.spawn_loot(rng.randi_range(2, 4) + biome.difficulty, cell, die.id if die else &"", item.id if item else &"")
+		var upgrade := not die and not item and roll < chest_die_chance + chest_item_chance + chest_upgrade_chance
+		board.spawn_loot(rng.randi_range(2, 4) + biome.difficulty, cell, die.id if die else &"", item.id if item else &"", upgrade)
 
 	# Shop rarity rises with each biome visited; a bank used on this level stays closed if it's resumed
 	for cell in board.get_marker_cells(Board.Marker.SHOP):
@@ -354,31 +373,33 @@ func _populate(index: int) -> void:
 ## reach the player's start on the first turn: those go on the points nearest the start, the nearest always a melee
 ## type (it walks up rather than shooting from afar). Each of the rest goes on a random point it can't reach the start
 ## from - failing that it is swapped for the biome's slowest type, and left out if even that can't be placed. At most
-## [constant MAX_RANGED_SHARE] of them are ranged.
+## [member BiomeData.ranged_share] of them are ranged and [member BiomeData.special_share] specialised (the nearest
+## is neither).
 func _spawn_enemies(biome: BiomeData, rng: RandomNumberGenerator, cells: Array[Vector2i], count: int, threats: int) -> void:
 	var start := Hex.id(board.player_start)
 	var near: Array[Vector2i] = cells.duplicate()
 	near.sort_custom(func(a: Vector2i, b: Vector2i): return Hex.distance(a, board.player_start) < Hex.distance(b, board.player_start))
-	var ranged_left := ceili(count * MAX_RANGED_SHARE)
+	var ranged_left := ceili(count * biome.ranged_share)
+	var special_left := ceili(count * biome.special_share)
 	var free: Array[Vector2i] = cells.duplicate()
 	for i in mini(threats, count):
-		var data := _roll_enemy(biome, rng, ranged_left > 0 and i > 0)
-		if data.attack_range > 1:
-			ranged_left -= 1
+		var data := _roll_enemy(biome, rng, ranged_left > 0 and i > 0, special_left > 0 and i > 0)
+		ranged_left -= 1 if data.attack_range > 1 else 0
+		special_left -= 1 if data.special else 0
 		free.erase(near[i])
 		board.spawn_enemy(data, near[i])
 
 	var slowest := _slowest_enemy(biome)
 	for i in count - mini(threats, count):
-		var data := _roll_enemy(biome, rng, ranged_left > 0)
+		var data := _roll_enemy(biome, rng, ranged_left > 0, special_left > 0)
 		var cell := _safe_cell(data, free, start)
 		if cell == Vector2i.MAX and data != slowest:
 			data = slowest
 			cell = _safe_cell(data, free, start)
 		if cell == Vector2i.MAX:
 			continue
-		if data.attack_range > 1:
-			ranged_left -= 1
+		ranged_left -= 1 if data.attack_range > 1 else 0
+		special_left -= 1 if data.special else 0
 		free.erase(cell)
 		board.spawn_enemy(data, cell)
 
@@ -391,30 +412,33 @@ func _safe_cell(data: EnemyData, cells: Array[Vector2i], start: int) -> Vector2i
 	return Vector2i.MAX
 
 
-## The biome's regular enemy with the shortest reach (move + attack range), melee on a tie.
+## The biome's regular, unspecialised enemy with the shortest reach (move + attack range), melee on a tie.
 func _slowest_enemy(biome: BiomeData) -> EnemyData:
 	var slowest: EnemyData
 	for id in biome.enemy_ids:
 		var data: EnemyData = Database.get_content("enemies", id)
+		if data.special:
+			continue
 		var reach := data.move + data.attack_range
 		if not slowest or reach < slowest.move + slowest.attack_range or (reach == slowest.move + slowest.attack_range and data.attack_range == 1):
 			slowest = data
 	return slowest
 
 
-## One of the biome's regular enemies. Ranged types are [constant RANGED_WEIGHT] as likely as melee ones, and left out
-## altogether if [ranged_allowed] is false.
-func _roll_enemy(biome: BiomeData, rng: RandomNumberGenerator, ranged_allowed: bool) -> EnemyData:
+## One of the biome's regular enemies. Ranged and specialised types are [member BiomeData.ranged_weight] /
+## [member BiomeData.special_weight] as likely as the others, and left out altogether if [ranged_allowed] /
+## [special_allowed] is false.
+func _roll_enemy(biome: BiomeData, rng: RandomNumberGenerator, ranged_allowed: bool, special_allowed: bool) -> EnemyData:
 	var pool: Array[EnemyData] = []
 	var weights: Array[float] = []
 	var total := 0.0
 	for id in biome.enemy_ids:
 		var data: EnemyData = Database.get_content("enemies", id)
 		var ranged := data.attack_range > 1
-		if ranged and not ranged_allowed:
+		if (ranged and not ranged_allowed) or (data.special and not special_allowed):
 			continue
 		pool.append(data)
-		weights.append(RANGED_WEIGHT if ranged else 1.0)
+		weights.append((biome.ranged_weight if ranged else 1.0) * (biome.special_weight if data.special else 1.0))
 		total += weights[-1]
 	var roll := rng.randf() * total
 	for i in pool.size():
@@ -499,8 +523,8 @@ static func _shuffled(cells: Array[Vector2i], rng: RandomNumberGenerator) -> Arr
 	return cells
 
 
-## Takes any chest or Mystery piece on the player's new tile. A die or item in the chest is awarded straight away, and
-## a Mystery piece's unlock revealed, with the game paused mid-move.
+## Takes any chest or Mystery piece on the player's new tile. A die, item or face upgrade in the chest is awarded
+## straight away, and a Mystery piece's unlock revealed, with the game paused mid-move.
 func _on_player_moved(_from_id: int, to_id: int) -> void:
 	var contents := board.collect_loot(to_id)
 	var gold: int = contents.get("gold", 0)
@@ -509,13 +533,16 @@ func _on_player_moved(_from_id: int, to_id: int) -> void:
 		player.popup("+%d" % gold, Color(1, 0.82, 0.3))
 	var die_id: StringName = contents.get("die", &"")
 	var item_id: StringName = contents.get("item", &"")
+	var upgrade: bool = contents.get("upgrade", false)
 	var mystery := board.collect_mystery(to_id)
-	if die_id != &"" or item_id != &"" or mystery:
+	if die_id != &"" or item_id != &"" or upgrade or mystery:
 		get_tree().paused = true
 		if die_id != &"":
 			await _award.present(Database.get_content("dice", die_id), tr("REWARD_FOUND_IN_CHEST"), SaveManager.run_data.max_dice)
 		if item_id != &"":
 			await _item_award.present(Database.get_content("equipment", item_id), tr("REWARD_FOUND_IN_CHEST"))
+		if upgrade:
+			await _upgrade.present(tr("REWARD_FOUND_IN_CHEST"))
 		if mystery:
 			await _unlock()
 		get_tree().paused = false
@@ -538,11 +565,30 @@ func _unlock() -> void:
 	await _unlock_reveal.present(content)
 
 
-## Rewards for clearing the current level, all fully random (replaying a level can give different ones):
-## - normal levels: [member die_award_chance] of a die, rarity by the biome (DiceLoot)
-## - bosses: always a die, from the better rarity table (as a challenge gives), and [member boss_item_chance] of an item at
-##   the biome's rarity or higher. The boss bonus (_boss_bonus) comes first, so the die has a free slot
-## - a challenge beaten within its turn limit: always a reward - an item at the biome's rarity or higher
+## True if [level] has a turn goal (normal and boss levels with LevelData.target_turns set).
+func _has_turn_goal(level: LevelData) -> bool:
+	return level.target_turns > 0 and level.type in [LevelData.Type.NORMAL, LevelData.Type.BOSS]
+
+
+## Bonus gold for meeting a turn goal in [biome].
+func _turn_goal_gold(biome: BiomeData) -> int:
+	return turn_goal_gold + turn_goal_gold_per_difficulty * biome.difficulty
+
+
+## The turn goal banner's tooltip: the goal and its bonus.
+func _turn_goal_tip(level: LevelData, biome: BiomeData) -> String:
+	var key := "TIP_TURN_GOAL_BOSS" if level.type == LevelData.Type.BOSS else "TIP_TURN_GOAL"
+	return tr(key) % [level.target_turns, _turn_goal_gold(biome)]
+
+
+## Rewards for clearing the current level, all fully random (replaying a level can give different ones). Most are face
+## upgrades; items only come from bosses and challenges (and chests), ready-made dice from bosses and challenges (and
+## chests and shops):
+## - normal levels: [member upgrade_chance] of a face upgrade
+## - bosses: [member boss_upgrades] face upgrades, [member boss_die_chance] of a die from the better rarity table and
+##   [member boss_item_chance] of an item at the biome's rarity or higher. The boss bonus (_boss_bonus) comes first
+## - a turn goal met (normal and boss levels): bonus gold first, then the face upgrade (normal) or item (boss) is certain
+## - a challenge beaten within its turn limit: only an item at the biome's rarity or higher
 ##   ([member challenge_item_chance]) or else a die from the better rarity table. Over the limit, nothing
 ## - shops: nothing
 func _level_award() -> void:
@@ -554,6 +600,12 @@ func _level_award() -> void:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
+	var goal_met := _has_turn_goal(level) and turn.turn_number <= level.target_turns
+	if goal_met:
+		var gold := _turn_goal_gold(RunMap.biome(run, index))
+		run.add_gold(gold)
+		player.popup(tr("POPUP_GOLD") % gold, Color(1, 0.82, 0.3))
+		await get_tree().create_timer(Anim.t(0.8)).timeout
 	if level.type == LevelData.Type.CHALLENGE:
 		if turn.turn_number > level.turn_limit:
 			return
@@ -563,21 +615,50 @@ func _level_award() -> void:
 			return
 		var top := DiceLoot.roll(rng, difficulty, true)
 		if top:
-			await _award.present(top, tr("REWARD_CHALLENGE"), SaveManager.run_data.max_dice)
+			await _award.present(top, tr("REWARD_CHALLENGE"), run.max_dice)
 		return
-	var boss := level.type == LevelData.Type.BOSS
-	if boss or rng.randf() < die_award_chance:
-		var die := DiceLoot.roll(rng, difficulty, boss)
+	if level.type != LevelData.Type.BOSS:
+		if goal_met or rng.randf() < upgrade_chance:
+			await _upgrades(1, tr("REWARD_TURN_GOAL" if goal_met else "REWARD_LEVEL_CLEAR"))
+		return
+	await _upgrades(boss_upgrades, tr("REWARD_BOSS"))
+	if rng.randf() < boss_die_chance:
+		var die := DiceLoot.roll(rng, difficulty, true)
 		if die:
-			await _award.present(die, tr("REWARD_BOSS") if boss else tr("REWARD_LEVEL_CLEAR"), SaveManager.run_data.max_dice)
-	if boss and rng.randf() < boss_item_chance:
+			await _award.present(die, tr("REWARD_BOSS"), run.max_dice)
+	if goal_met or rng.randf() < boss_item_chance:
 		var drop := EquipmentLoot.roll(rng, difficulty, true)
 		if drop:
 			await _item_award.present(drop, tr("REWARD_BOSS"))
 
 
+## [count] face upgrades in a row from [source] (numbered when there are several).
+func _upgrades(count: int, source: String) -> void:
+	for i in count:
+		await _upgrade.present(source if count == 1 else tr("UPGRADE_SOURCE_COUNT") % [source, i + 1, count])
+
+
+## Beating the final boss: the player adds a permanent face upgrade to one of the character's starting dice, while it has
+## fewer than ProgressionData.MAX_PERMANENT_UPGRADES. Saved straight away.
+func _permanent_upgrade() -> void:
+	var progression := SaveManager.progression_data
+	var character: CharacterData = Database.get_content("characters", StringName(SaveManager.run_data.character_id))
+	if not character or not progression.can_upgrade_permanently(character.id):
+		return
+	var types: Array[DieType] = []
+	for i in character.starting_dice.size():
+		types.append(character.starting_die(i, progression))
+	var source := tr("UPGRADE_PERMANENT_SOURCE") % [character.display_name,
+		progression.permanent_upgrades_of(character.id).size() + 1, ProgressionData.MAX_PERMANENT_UPGRADES]
+	var choice := await _upgrade.choose(types, tr("UPGRADE_PERMANENT_TITLE"), source)
+	if choice == FaceUpgradeScreen.NONE:
+		return
+	progression.add_permanent_upgrade(character.id, choice.x, choice.y, choice.z as Symbol.Type)
+	SaveManager.save_data()
+
+
 func _toggle_pool_view() -> void:
-	if not _award.visible and not _item_award.visible and not _unlock_reveal.visible and not character_picker.visible and not _menu_open():
+	if not _award.visible and not _item_award.visible and not _upgrade.visible and not _unlock_reveal.visible and not character_picker.visible and not _menu_open():
 		_pool_view.toggle()
 
 
@@ -635,7 +716,7 @@ func _use_building(building: Building) -> void:
 
 
 ## The shop menu until the player closes it. Buying shows the die or item as an award (with the swap / replace when
-## the pool or slots are full); the price is only paid if it's taken, and it's sold out after.
+## the pool or slots are full), or a face upgrade's choice; the price is only paid if it's taken, and it's sold out after.
 func _shop(shop: Building) -> void:
 	var run := SaveManager.run_data
 	while true:
@@ -648,11 +729,15 @@ func _shop(shop: Building) -> void:
 		var taken: bool
 		if offer is DieType:
 			taken = await _award.present(offer, source, SaveManager.run_data.max_dice)
+		elif offer is UpgradeOffer:
+			taken = await _upgrade.present(source)
 		else:
 			taken = await _item_award.present(offer, source)
 		if taken:
 			run.spend_gold(price)
 			shop.sold[index] = true
+			if offer is UpgradeOffer:
+				run.upgrades_bought += 1
 			player.popup("-%d" % price, Color(1, 0.82, 0.3))
 
 
@@ -702,7 +787,7 @@ func _check_challenges() -> void:
 
 ## True while a screen over the board takes the input.
 func _overlay_open() -> bool:
-	return _enemy_details.visible or _ended or _award.visible or _item_award.visible or _unlock_reveal.visible or _menu_open()
+	return _enemy_details.visible or _ended or _award.visible or _item_award.visible or _upgrade.visible or _unlock_reveal.visible or _menu_open()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -748,13 +833,10 @@ func _on_turn_state_changed(state: TurnController.State) -> void:
 		await _leave_level()
 
 
-## Defeating a boss (the final one aside - the run ends): +1 max health and a full heal, statuses cleared, and one
-## more die slot.
+## Defeating a boss (the final one aside - the run ends): a full heal, statuses cleared.
 func _boss_bonus() -> void:
 	var run := SaveManager.run_data
-	run.max_health += 1
 	run.health = run.max_health
-	run.max_dice += 1
 	player.poisoned = false
 	player.stunned = false
 	player.frozen_next = false
@@ -770,6 +852,7 @@ func _end_run(outcome: ProgressionData.Outcome) -> void:
 		_map_view.toggle()
 	if outcome == ProgressionData.Outcome.VICTORY:
 		await get_tree().create_timer(Anim.t(VICTORY_DELAY)).timeout
+		await _permanent_upgrade()
 	var finished := SaveManager.end_run(outcome)
 	# Challenges only the run's end can complete (winning a run, say)
 	var earned := SaveManager.progression_data.complete_challenges()
@@ -861,7 +944,7 @@ func _on_debug_command(command: String, args: PackedStringArray) -> String:
 			var ids := _debug_die_ids(args)
 			if ids.is_empty():
 				return _debug_error("Unknown die id in '%s'. 'debug: listDice' lists them." % " ".join(args))
-			run.dice.assign(ids)
+			run.set_dice(ids)
 			return _debug_pool_changed()
 		"addDie":
 			var ids := _debug_die_ids(args.slice(0, 1))
@@ -869,7 +952,7 @@ func _on_debug_command(command: String, args: PackedStringArray) -> String:
 			if ids.is_empty() or count < 1:
 				return _debug_error("Usage: debug: addDie <die id> [count], e.g. 'debug: addDie attack 2'.")
 			for i in count:
-				run.dice.append(ids[0])
+				run.add_die(ids[0])
 			return _debug_pool_changed()
 		"removeDie":
 			var id := args[0].to_lower()
@@ -881,8 +964,13 @@ func _on_debug_command(command: String, args: PackedStringArray) -> String:
 			for i in count:
 				if run.dice.size() <= 1 or not run.dice.has(id):
 					break
-				run.dice.erase(id)
+				run.remove_die(run.dice.find(id))
 			return _debug_pool_changed()
+		"faceUpgrade":
+			if not _can_debug(true):
+				return _debug_error(DEBUG_NOT_READY)
+			_debug_face_upgrade()
+			return "Choose a face upgrade."
 		"reroll":
 			if not _can_debug():
 				return _debug_error(DEBUG_NOT_PLANNING)
@@ -1045,6 +1133,13 @@ static func _debug_count(args: PackedStringArray) -> int:
 	if args.size() < 2:
 		return 1
 	return maxi(args[1].to_int(), 0) if args[1].is_valid_int() else 0
+
+
+## Opens a face upgrade for the pool; re-rolls after if planning, so it shows at once.
+func _debug_face_upgrade() -> void:
+	if await _upgrade.present("Debug") and _can_debug():
+		turn.debug_pool.clear()
+		turn.start_turn(false)
 
 
 ## After the dice changed: raises the pool cap to fit, and re-rolls if planning.

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://resources/enemy_data.gd" id="1"]
+[ext_resource type="Script" path="res://resources/bosses/charge_behaviour.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/pieces/enemies/badlands/charger.png" id="tex"]
+
+[sub_resource type="Resource" id="Resource_behaviour"]
+script = ExtResource("2")
+drag = 1
+follow_up_damage = 0
+dust_rounds = 0
+
+[resource]
+script = ExtResource("1")
+id = &"charger"
+tint = Color(0.95, 0.6, 0.3, 1)
+hp = 5
+move = 4
+attack = 5
+gold = 4
+special = true
+defence = 0
+behaviour = SubResource("Resource_behaviour")
+texture = ExtResource("tex")

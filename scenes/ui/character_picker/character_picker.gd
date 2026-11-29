@@ -31,10 +31,8 @@ const HIGHLIGHT: Color = Color(1.0, 0.82, 0.35)
 const HEART: Texture2D = preload("res://assets/ui/icons/heart.png")
 const BOW: Texture2D = preload("res://assets/ui/icons/bow.png")
 const GEM: Texture2D = preload("res://assets/ui/disc.png")
-## The dice every character starts with; any other starting die is the character's own
-const SHARED_DICE: Array[StringName] = [&"movement", &"defence", &"attack"]
-const FACE_SIZE: float = 44.0
-const DIE_VIEW_SIZE: float = 100.0
+const FACE_SIZE: float = 38.0
+const DIE_VIEW_SIZE: float = 84.0
 ## Distance of the PLAY / BACK prompts from the bottom-right corner
 const PROMPT_MARGIN: float = 28.0
 const GEM_GAP: int = 10
@@ -427,10 +425,17 @@ func _card(character: CharacterData) -> Control:
 			box.add_child(heading)
 			box.add_child(_wrapped(ability.description, 17))
 			box.add_child(_gap(2))
-		for die_id in character.starting_dice:
-			var die: DieType = Database.get_content("dice", die_id)
-			if die and die_id not in SHARED_DICE:
+		# The character's own dice, and any shared die with permanent upgrades
+		var progression := SaveManager.progression_data
+		for i in character.starting_dice.size():
+			if not character.own_dice().has(i) and progression.starting_upgrades(character.id, i).is_empty():
+				continue
+			var die := character.starting_die(i, progression)
+			if die:
 				box.add_child(_die_faces(die))
+		var upgrades := progression.permanent_upgrades_of(character.id).size()
+		if upgrades > 0:
+			box.add_child(_wrapped(tr("CHARACTER_PERMANENT_UPGRADES") % [upgrades, ProgressionData.MAX_PERMANENT_UPGRADES], 17))
 	else:
 		# How to unlock it, with progress so far
 		var challenge := SaveManager.progression_data.challenge_for(character.id)

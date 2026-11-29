@@ -36,8 +36,9 @@ func simulate(state: TurnState, turn: TurnController) -> bool:
 	for ability in actives:
 		if not spent.has(ability):
 			_notes.append(tr("NOTE_NO_USES_LEFT") % ability.display_name)
-	_ctx = turn.player_attack_context(enemy, dice, spent, state.attacks == 0, state.player_tile, state.boosts)
+	_ctx = turn.player_attack_context(enemy, dice, spent, state.attacks == 0, state.player_tile, state.boosts, state.moved_since_attack)
 	state.attacks += 1
+	state.moved_since_attack = 0
 	# A crit boost goes on the first attack after it
 	state.boosts.erase(&"crit")
 	damage = _ctx.damage()
@@ -53,10 +54,14 @@ func simulate(state: TurnState, turn: TurnController) -> bool:
 			var splash := _ctx.split(other, 0).damage()
 			state.hurt(other, splash, _ctx.shield_multiplier())
 			_notes.append("%s %s" % [other.data.display_name, tr("NOTE_KILLED") if state.enemy_hp[other] <= 0 else "-%d" % splash])
+			if state.enemy_hp[other] <= 0 and other.data.behaviour and other.data.behaviour.death_note(other) != "":
+				_notes.append("%s: %s" % [other.data.display_name, other.data.behaviour.death_note(other)])
 			if _ctx.fire and state.is_alive(other) and splash / 2 > 0 and not state.burning.has(other):
 				state.burning.append(other)
 	if state.enemy_hp[enemy] <= 0:
 		_notes.append(tr("NOTE_KILLS_IT") % TurnController.kill_gold(enemy.data))
+		if enemy.data.behaviour and enemy.data.behaviour.death_note(enemy) != "":
+			_notes.append(enemy.data.behaviour.death_note(enemy))
 	else:
 		if _ctx.fire and damage / 2 > 0:
 			if not state.burning.has(enemy):
@@ -99,7 +104,7 @@ func _against_parts(state: TurnState) -> PackedStringArray:
 ## Notes the enemy's attack back. Its hit (before crits) runs through the player's abilities, so a once-per-turn
 ## block is spent here in the plan just as it would be in resolution.
 func _add_strike_note(state: TurnState, turn: TurnController, verb: String) -> void:
-	if not enemy.can_hit(state.player_tile):
+	if not enemy.can_hit(state.player_tile) or not enemy.data.has_attack():
 		return
 	var noun := tr("NOTE_NOUN_FIRST_STRIKE") if verb == "NOTE_STRIKES_FIRST" else tr("NOTE_NOUN_RETALIATION")
 	if state.stunned.has(enemy):
@@ -117,6 +122,8 @@ func _add_strike_note(state: TurnState, turn: TurnController, verb: String) -> v
 	var note := "%s %d" % [tr(verb), enemy.data.attack]
 	if strike.negated:
 		note += tr("NOTE_BLOCKED_BY_SUFFIX") % " + ".join(strike.notes)
+	elif turn.steady_bonus(state.moved) > 0:
+		note += " (%s)" % (tr("NOTE_STEADY") % turn.steady_bonus(state.moved))
 	_notes.append(note)
 
 

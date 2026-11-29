@@ -28,6 +28,11 @@ enum Outcome { DEFEAT, VICTORY, ABANDONED }
 @export var counters: Dictionary = {}
 ## Per character id, the ids of the bosses (EnemyData) it has defeated, shown as gems on its card (CharacterPicker)
 @export var bosses_defeated_by: Dictionary = {}
+## Per character id, the permanent face upgrades of its starting dice: Vector3i(index in CharacterData.starting_dice, face
+## index, Symbol.Type added) each. The player picks one each time the character beats the final boss, up to
+## [constant MAX_PERMANENT_UPGRADES]
+@export var permanent_upgrades: Dictionary = {}
+const MAX_PERMANENT_UPGRADES: int = 6
 
 ## Unlocks
 @export var unlocked_characters: Array[String] = []
@@ -77,6 +82,7 @@ func record_run(run: RunData, outcome: Outcome) -> void:
 	crits += run.crits
 	misses += run.misses
 	dice_obtained += run.dice_obtained
+	dice_upgraded += run.dice_upgraded
 	items_obtained += run.items_obtained
 	for key in run.counters:
 		counters[key] = int(counters.get(key, 0)) + int(run.counters[key])
@@ -99,6 +105,30 @@ func _record_bosses(run: RunData) -> void:
 ## True if [character_id] has defeated the boss [boss_id] in a finished run.
 func has_defeated(character_id: StringName, boss_id: StringName) -> bool:
 	return String(boss_id) in bosses_defeated_by.get(String(character_id), [])
+
+
+## The permanent face upgrades of [character_id]'s starting dice (see [member permanent_upgrades]).
+func permanent_upgrades_of(character_id: StringName) -> Array:
+	return permanent_upgrades.get(String(character_id), [])
+
+
+## The permanent upgrades of starting die [index] of [character_id], as DieType.with_upgrades takes them.
+func starting_upgrades(character_id: StringName, index: int) -> Array:
+	var result: Array = []
+	for upgrade: Vector3i in permanent_upgrades_of(character_id):
+		if upgrade.x == index:
+			result.append(Vector2i(upgrade.y, upgrade.z))
+	return result
+
+
+## True if [character_id] can still gain a permanent upgrade.
+func can_upgrade_permanently(character_id: StringName) -> bool:
+	return permanent_upgrades_of(character_id).size() < MAX_PERMANENT_UPGRADES
+
+
+## Adds a permanent upgrade to [character_id]'s starting die [index]: one more [symbol] on face [face]. Caller saves.
+func add_permanent_upgrade(character_id: StringName, index: int, face: int, symbol: Symbol.Type) -> void:
+	permanent_upgrades[String(character_id)] = permanent_upgrades_of(character_id) + [Vector3i(index, face, symbol)]
 
 
 ## True if [type] can drop as loot: unlocked from the start, or unlocked since.

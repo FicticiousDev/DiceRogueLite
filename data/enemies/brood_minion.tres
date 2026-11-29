@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"brood_minion"
 tint = Color(0.55, 0.8, 0.35, 1)
-hp = 1
+hp = 3
 move = 3
-attack = 1
+attack = 2
 defence = 0
 gold = 0
 applies_poison = true

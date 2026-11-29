@@ -4,11 +4,16 @@ extends CanvasLayer
 ## Challenge levels: announces the turn limit in the centre of the screen as the level starts, then sits under the
 ## top bar counting the turns, its [Tooltip] restating the goal. Gold once the level is cleared in time, red once the
 ## limit has passed.
+## Turn goals (normal and boss levels, LevelData.target_turns) use the same banner, docked from the start and in a
+## quieter blue: gold once met, grey once missed.
 
 const STAR: Texture2D = preload("res://assets/ui/icons/levels/challenge.png")
+const GOAL_ICON: Texture2D = preload("res://assets/ui/icons/star.png")
 const GOLD: Color = Color(1.0, 0.82, 0.3)
 const WARN: Color = Color(1.0, 0.6, 0.25)
 const FAIL: Color = Color(1.0, 0.35, 0.3)
+const GOAL: Color = Color(0.55, 0.8, 1.0)
+const MISSED: Color = Color(0.6, 0.6, 0.65)
 ## Where the banner settles: its top centre, in canvas pixels (just under the top bar)
 const DOCK: Vector2 = Vector2(960, 76)
 
@@ -16,8 +21,11 @@ const DOCK: Vector2 = Vector2(960, 76)
 var won: Variant = null
 var turn: TurnController
 var limit: int = 0
+## Showing a turn goal rather than a challenge
+var goal: bool = false
 
 var _panel: PanelContainer
+var _icon: TextureRect
 var _title: Label
 var _status: Label
 
@@ -41,13 +49,11 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	_panel.add_child(row)
-	var icon := TextureRect.new()
-	icon.texture = STAR
-	icon.modulate = GOLD
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(44, 44)
-	row.add_child(icon)
+	_icon = TextureRect.new()
+	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_icon.custom_minimum_size = Vector2(44, 44)
+	row.add_child(_icon)
 	var text := VBoxContainer.new()
 	text.add_theme_constant_override("separation", 0)
 	row.add_child(text)
@@ -61,19 +67,33 @@ func _ready() -> void:
 
 
 ## Shows the banner for a level with [turn_limit] turns (0 hides it), announcing it in the centre first. Awaitable.
-func start(turn_controller: TurnController, turn_limit: int) -> void:
+## [is_goal]: a turn goal instead, docked straight away; [goal_tip] explains its bonus.
+func start(turn_controller: TurnController, turn_limit: int, is_goal: bool = false, goal_tip: String = "") -> void:
 	turn = turn_controller
 	limit = turn_limit
+	goal = is_goal
 	won = null
 	visible = limit > 0
 	if not visible:
 		return
-	_title.text = tr("BANNER_CHALLENGE")
+	var accent := GOAL if goal else GOLD
+	_icon.texture = GOAL_ICON if goal else STAR
+	_icon.modulate = accent
+	_title.text = _name()
+	_title.modulate = accent
 	_status.text = tr("BANNER_DEFEAT_WITHIN") % limit
-	var rows: Array[Dictionary] = [InfoPanel.row(STAR, GOLD, tr("TIP_CHALLENGE") % limit)]
-	Tooltip.set_info(_panel, tr("BANNER_CHALLENGE"), rows)
 	_status.modulate = Color.WHITE
+	_panel.get_theme_stylebox("panel").border_color = accent
+	var rows: Array[Dictionary] = [InfoPanel.row(_icon.texture, accent, goal_tip if goal else tr("TIP_CHALLENGE") % limit)]
+	Tooltip.set_info(_panel, _name(), rows)
 	await get_tree().process_frame
+	if goal:
+		_panel.scale = Vector2.ONE
+		_panel.reset_size()
+		_panel.position = DOCK - Vector2(_panel.size.x / 2.0, 0.0)
+		_panel.modulate.a = 0.0
+		await create_tween().tween_property(_panel, "modulate:a", 1.0, Anim.t(0.4)).finished
+		return
 	var viewport := _panel.get_viewport_rect().size
 	_panel.pivot_offset = _panel.size / 2.0
 	_panel.position = (viewport - _panel.size) / 2.0
@@ -99,13 +119,15 @@ func _process(_delta: float) -> void:
 	elif won == null and current > limit:
 		won = false
 	if won == true:
-		_set_status(tr("BANNER_COMPLETE"), tr("BANNER_CLEARED_ON_TURN") % [current, limit], GOLD)
+		_set_status(tr("BANNER_GOAL_MET" if goal else "BANNER_COMPLETE"), tr("BANNER_CLEARED_ON_TURN") % [current, limit], GOLD)
+	elif won == false and goal:
+		_set_status(tr("BANNER_GOAL_MISSED"), tr("BANNER_GOAL_PASSED") % limit, MISSED)
 	elif won == false:
 		_set_status(tr("BANNER_FAILED"), tr("BANNER_TURN_LIMIT_PASSED") % limit, FAIL)
 	elif current == limit:
-		_set_status(tr("BANNER_LAST_TURN"), tr("BANNER_TURN_OF") % [current, limit], WARN)
+		_set_status(tr("BANNER_GOAL_LAST_TURN" if goal else "BANNER_LAST_TURN"), tr("BANNER_TURN_OF") % [current, limit], WARN)
 	else:
-		_set_status(tr("BANNER_CHALLENGE"), tr("BANNER_TURN_OF_LEFT") % [current, limit, limit - current], Color.WHITE)
+		_set_status(_name(), tr("BANNER_TURN_OF_LEFT") % [current, limit, limit - current], Color.WHITE)
 
 
 func _set_status(title: String, status: String, color: Color) -> void:
@@ -114,8 +136,13 @@ func _set_status(title: String, status: String, color: Color) -> void:
 	_title.text = title
 	_status.text = status
 	_status.modulate = color
-	_title.modulate = color if color != Color.WHITE else GOLD
+	_title.modulate = color if color != Color.WHITE else (GOAL if goal else GOLD)
 	_panel.get_theme_stylebox("panel").border_color = _title.modulate
 	# Re-centre on the dock as the width changes
 	_panel.reset_size()
 	_panel.position = DOCK - Vector2(_panel.size.x / 2.0, 0.0)
+
+
+## The banner's title while the goal is open.
+func _name() -> String:
+	return tr("BANNER_TURN_GOAL" if goal else "BANNER_CHALLENGE")

@@ -4,65 +4,83 @@
 [ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_sym"]
 [ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_type"]
 
-[sub_resource type="Resource" id="Resource_phan1"]
-script = ExtResource("2_sym")
-symbol = 2
-count = 3
-
-[sub_resource type="Resource" id="Resource_phan2"]
-script = ExtResource("2_sym")
-symbol = 6
-
-[sub_resource type="Resource" id="Resource_phan3"]
-script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phan1"), SubResource("Resource_phan2")])
-
-[sub_resource type="Resource" id="Resource_phan4"]
+[sub_resource type="Resource" id="Resource_phantom_f0s0"]
 script = ExtResource("2_sym")
 symbol = 2
 count = 4
 
-[sub_resource type="Resource" id="Resource_phan5"]
-script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phan4")])
+[sub_resource type="Resource" id="Resource_phantom_f0s1"]
+script = ExtResource("2_sym")
+symbol = 6
+count = 1
 
-[sub_resource type="Resource" id="Resource_phan6"]
+[sub_resource type="Resource" id="Resource_phantom_f0"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phantom_f0s0"), SubResource("Resource_phantom_f0s1")])
+
+[sub_resource type="Resource" id="Resource_phantom_f1s0"]
+script = ExtResource("2_sym")
+symbol = 2
+count = 4
+
+[sub_resource type="Resource" id="Resource_phantom_f1s1"]
+script = ExtResource("2_sym")
+symbol = 6
+count = 1
+
+[sub_resource type="Resource" id="Resource_phantom_f1"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phantom_f1s0"), SubResource("Resource_phantom_f1s1")])
+
+[sub_resource type="Resource" id="Resource_phantom_f2s0"]
 script = ExtResource("2_sym")
 symbol = 5
+count = 1
 
-[sub_resource type="Resource" id="Resource_phan7"]
+[sub_resource type="Resource" id="Resource_phantom_f2"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phan6")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phantom_f2s0")])
 
-[sub_resource type="Resource" id="Resource_phan8"]
+[sub_resource type="Resource" id="Resource_phantom_f3s0"]
 script = ExtResource("2_sym")
 symbol = 5
+count = 1
 
-[sub_resource type="Resource" id="Resource_phan9"]
+[sub_resource type="Resource" id="Resource_phantom_f3"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phan8")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phantom_f3s0")])
 
-[sub_resource type="Resource" id="Resource_phan10"]
+[sub_resource type="Resource" id="Resource_phantom_f4s0"]
 script = ExtResource("2_sym")
-count = 3
+symbol = 0
+count = 4
 
-[sub_resource type="Resource" id="Resource_phan11"]
+[sub_resource type="Resource" id="Resource_phantom_f4s1"]
+script = ExtResource("2_sym")
+symbol = 3
+count = 1
+
+[sub_resource type="Resource" id="Resource_phantom_f4_k10"]
+script = ExtResource("2_sym")
+symbol = 10
+count = 1
+
+[sub_resource type="Resource" id="Resource_phantom_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phan10")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phantom_f4s0"), SubResource("Resource_phantom_f4s1"), SubResource("Resource_phantom_f4_k10")])
 
-[sub_resource type="Resource" id="Resource_phan12"]
+[sub_resource type="Resource" id="Resource_phantom_f5s0"]
 script = ExtResource("2_sym")
 symbol = 1
-count = 3
+count = 4
 
-[sub_resource type="Resource" id="Resource_phan13"]
+[sub_resource type="Resource" id="Resource_phantom_f5"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phan12")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_phantom_f5s0")])
 
 [resource]
 script = ExtResource("3_type")
 id = &"phantom"
-rarity = 3
-faces = Array[ExtResource("1_face")]([SubResource("Resource_phan3"), SubResource("Resource_phan5"), SubResource("Resource_phan7"), SubResource("Resource_phan9"), SubResource("Resource_phan11"), SubResource("Resource_phan13")])
+faces = Array[ExtResource("1_face")]([SubResource("Resource_phantom_f0"), SubResource("Resource_phantom_f1"), SubResource("Resource_phantom_f2"), SubResource("Resource_phantom_f3"), SubResource("Resource_phantom_f4"), SubResource("Resource_phantom_f5")])
 loot = true
 starts_unlocked = false

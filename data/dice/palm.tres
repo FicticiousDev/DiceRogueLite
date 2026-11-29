@@ -1,0 +1,71 @@
+[gd_resource type="Resource" script_class="DieType" format=3]
+
+[ext_resource type="Script" uid="uid://ba8o4whk84k8r" path="res://resources/dice/die_face.gd" id="1_face"]
+[ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_sym"]
+[ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_type"]
+
+[sub_resource type="Resource" id="Resource_palm_f0_s0"]
+script = ExtResource("2_sym")
+count = 3
+
+[sub_resource type="Resource" id="Resource_palm_f0_s1"]
+script = ExtResource("2_sym")
+symbol = 8
+
+[sub_resource type="Resource" id="Resource_palm_f0"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_palm_f0_s0"), SubResource("Resource_palm_f0_s1")])
+
+[sub_resource type="Resource" id="Resource_palm_f1_s0"]
+script = ExtResource("2_sym")
+count = 3
+
+[sub_resource type="Resource" id="Resource_palm_f1"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_palm_f1_s0")])
+
+[sub_resource type="Resource" id="Resource_palm_f2_s0"]
+script = ExtResource("2_sym")
+count = 2
+
+[sub_resource type="Resource" id="Resource_palm_f2_s1"]
+script = ExtResource("2_sym")
+symbol = 8
+
+[sub_resource type="Resource" id="Resource_palm_f2"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_palm_f2_s0"), SubResource("Resource_palm_f2_s1")])
+
+[sub_resource type="Resource" id="Resource_palm_f3_s0"]
+script = ExtResource("2_sym")
+count = 2
+
+[sub_resource type="Resource" id="Resource_palm_f3_s1"]
+script = ExtResource("2_sym")
+symbol = 12
+
+[sub_resource type="Resource" id="Resource_palm_f3"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_palm_f3_s0"), SubResource("Resource_palm_f3_s1")])
+
+[sub_resource type="Resource" id="Resource_palm_f4_s0"]
+script = ExtResource("2_sym")
+count = 3
+
+[sub_resource type="Resource" id="Resource_palm_f4"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_palm_f4_s0")])
+
+[sub_resource type="Resource" id="Resource_palm_f5_s0"]
+script = ExtResource("2_sym")
+symbol = 2
+count = 2
+
+[sub_resource type="Resource" id="Resource_palm_f5"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_palm_f5_s0")])
+
+[resource]
+script = ExtResource("3_type")
+id = &"palm"
+faces = Array[ExtResource("1_face")]([SubResource("Resource_palm_f0"), SubResource("Resource_palm_f1"), SubResource("Resource_palm_f2"), SubResource("Resource_palm_f3"), SubResource("Resource_palm_f4"), SubResource("Resource_palm_f5")])

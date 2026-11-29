@@ -1,7 +1,8 @@
 class_name CharacterData
 extends Resource
 
-## A playable character: look, health, attack range, passive abilities and starting dice.
+## A playable character: look, health, attack range, passive abilities and starting dice - two each of the
+## [constant SHARED_DICE] and two of its own. Any of them can gain permanent face upgrades (ProgressionData.permanent_upgrades).
 
 @export var id: StringName
 ## Localised name. The key is CHARACTER_<ID>_NAME (localisation/strings.csv)
@@ -9,11 +10,30 @@ var display_name: String:
 	get: return tr("CHARACTER_%s_NAME" % String(id).to_upper())
 @export var texture: Texture2D = preload("res://icon.png")
 @export var tint: Color = Color.WHITE
-@export var max_hp: int = 5
+@export var max_hp: int = 6
 @export var attack_range: int = 1
 @export var abilities: Array[Ability] = []
 @export var starting_dice: Array[StringName] = []
+## The dice every character starts with; any other starting die is the character's own
+const SHARED_DICE: Array[StringName] = [&"movement", &"defence", &"attack"]
 ## Position on the character select screen (lowest first)
 @export var order: int = 0
 ## Pickable from the first run. Otherwise it needs an entry in ProgressionData.unlocked_characters
 @export var starts_unlocked: bool = true
+
+
+## Indices in [member starting_dice] of the character's own dice.
+func own_dice() -> Array[int]:
+	var result: Array[int] = []
+	for i in starting_dice.size():
+		if starting_dice[i] not in SHARED_DICE:
+			result.append(i)
+	return result
+
+
+## Starting die [index], with its permanent upgrades from [progression].
+func starting_die(index: int, progression: ProgressionData) -> DieType:
+	var type: DieType = Database.get_content("dice", starting_dice[index])
+	if type == null:
+		return type
+	return type.with_upgrades(progression.starting_upgrades(id, index))

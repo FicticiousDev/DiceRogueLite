@@ -29,6 +29,9 @@ func simulate(state: TurnState, turn: TurnController) -> bool:
 			var damage := turn.dash_damage(ability, enemy)
 			state.hurt(enemy, damage, 2 if ability.ignore_defence else 1)
 			_notes.append("%s %s" % [enemy.data.display_name, tr("NOTE_KILLED") if not state.is_alive(enemy) else "-%d" % damage])
+	var tiles := Hex.distance(Hex.coords(state.player_tile), Hex.coords(target))
+	_notes.append_array(turn.movement_notes(state, tiles))
+	state.add_moved(tiles)
 	state.player_tile = target
 	state.boosts.append_array(ability.grants_boosts())
 	return true

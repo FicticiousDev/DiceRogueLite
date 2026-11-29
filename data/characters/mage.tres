@@ -14,7 +14,8 @@ id = &"arcane"
 script = ExtResource("3_area_attack_ability")
 id = &"blast"
 active = true
-cooldown = 3
+charge_cost = 12
+radius = 2
 
 [resource]
 script = ExtResource("2_character")
@@ -22,6 +23,7 @@ id = &"mage"
 order = 2
 tint = Color(1, 0.7, 1, 1)
 attack_range = 3
+max_hp = 7
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
-starting_dice = Array[StringName]([&"movement", &"defence", &"attack", &"phase", &"phase"])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"arcana", &"phase"])
 texture = ExtResource("tex")

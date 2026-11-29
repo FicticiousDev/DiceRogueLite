@@ -51,6 +51,7 @@ func show_screen(run: RunData, outcome: ProgressionData.Outcome, unlocked: Array
 		[tr("GAMEOVER_CRITICAL_HITS"), run.crits],
 		[tr("GAMEOVER_ENEMY_MISSES"), run.misses],
 		[tr("GAMEOVER_DICE_OBTAINED"), run.dice_obtained],
+		[tr("GAMEOVER_FACES_UPGRADED"), run.dice_upgraded],
 		[tr("GAMEOVER_ITEMS_OBTAINED"), run.items_obtained],
 		[tr("GAMEOVER_DICE_IN_POOL"), run.dice.size()],
 	]:

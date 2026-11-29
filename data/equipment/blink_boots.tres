@@ -14,5 +14,6 @@ script = ExtResource("9_item")
 id = &"blink_boots"
 slot = 1
 rarity = 3
+starts_unlocked = false
 abilities = Array[ExtResource("1_ability")]([SubResource("Resource_blink0")])
 icon = ExtResource("tex")

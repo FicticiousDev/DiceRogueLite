@@ -47,6 +47,14 @@ func can_buff() -> bool:
 	return face().is_numeric() and face().value() + applied_bonus() < MAX_BUFFED
 
 
+## Symbols on the face as shown (buffs included), for charging actives. A numbered symbol (penetrate 2) counts once.
+func pips() -> int:
+	var total := 0
+	for face_symbol in display_face().symbols:
+		total += 1 if Symbol.NUMBERED.has(face_symbol.symbol) else face_symbol.count
+	return total
+
+
 func category() -> DieFace.Category:
 	return face().category()
 

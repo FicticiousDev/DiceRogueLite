@@ -2,8 +2,8 @@ class_name Ability
 extends Resource
 
 ## Base for character abilities, equipment and later enemy abilities. Passives are always on; actives are used when
-## the player chooses - a limited number of times per level ([member uses_per_level], items), or once whenever they're
-## ready ([member cooldown], characters). The turn system runs every ability (character and equipped items, see
+## the player chooses - a limited number of times per level ([member uses_per_level], items), or whenever they're
+## charged ([member charge_cost], characters). The turn system runs every ability (character and equipped items, see
 ## TurnController.abilities) through each hook; actives only take effect when [use_active] is set.
 ## A new ability is a subclass overriding the hooks it needs; items and characters list them as sub-resources.
 
@@ -27,11 +27,12 @@ var description: String:
 ## turn plan as its own step and played out with the plan ([method perform]). MOVE: armed while planning, then a tile
 ## is chosen (see DashAbility).
 @export var use: Use = Use.ATTACK
-## For actives: uses per level (when [member cooldown] is 0)
+## For actives: uses per level (when [member charge_cost] is 0)
 @export var uses_per_level: int = 0
-## For actives: once used, ready again this many turns later (used in turn 2 with a cooldown of 3: ready in turn 5).
-## Every cooldown is reset when a level starts. 0: limited by [member uses_per_level] instead
-@export var cooldown: int = 0
+## For actives: charge needed to use it again once used. Every completed turn adds 1 charge, plus 1 per symbol left
+## unused on the dice (TurnController.charge_gain). Charged when a level starts. 0: limited by [member uses_per_level]
+## instead
+@export var charge_cost: int = 0
 
 
 ## The ability's button icon (see [constant ICON_DIR]).
@@ -60,6 +61,11 @@ func modify_move(_ctx: MoveContext) -> void:
 	pass
 
 
+## Re-rolls added to the ones every turn starts with (TurnController.REROLLS_PER_TURN).
+func extra_rerolls() -> int:
+	return 0
+
+
 ## True if the player always strikes before enemies that attack first.
 func strikes_first() -> bool:
 	return false
@@ -85,9 +91,9 @@ func cures_stun() -> bool:
 	return false
 
 
-## True if the player heals 1 at the end of every round, not only after a round without damage.
-func heals_every_turn() -> bool:
-	return false
+## How much the player heals at the end of a round in which they took [param damage_taken] damage.
+func round_heal(_damage_taken: int) -> int:
+	return 0
 
 
 ## Added to the attack range of every ranged enemy (never below 1).
@@ -98,6 +104,22 @@ func enemy_range_change() -> int:
 ## Multiplies the chance of every enemy attack missing the player.
 func miss_chance_multiplier() -> float:
 	return 1.0
+
+
+## Added to the momentum bonus (TurnController.MOMENTUM_BONUS: an attack straight after enough movement hits harder).
+func momentum_bonus_change() -> int:
+	return 0
+
+
+## Added to the tiles of movement momentum needs (TurnController.MOMENTUM_TILES).
+func momentum_tiles_change() -> int:
+	return 0
+
+
+## Added to the standing-firm bonus (TurnController.STEADY_BONUS: extra defence against hits while the player has
+## barely moved this turn).
+func steady_bonus_change() -> int:
+	return 0
 
 
 ## BLOCK actives: true if the hit is sent on to an enemy the player picks rather than just blocked (RedirectAbility).

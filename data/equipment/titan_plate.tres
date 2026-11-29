@@ -9,7 +9,7 @@
 script = ExtResource("2_extra")
 id = &"titan_plate_die"
 symbol = 1
-count = 5
+count = 6
 rarity = 4
 
 [resource]
@@ -17,5 +17,6 @@ script = ExtResource("9_item")
 id = &"titan_plate"
 slot = 0
 rarity = 4
+starts_unlocked = false
 abilities = Array[ExtResource("1_ability")]([SubResource("Resource_titan0")])
 icon = ExtResource("tex")

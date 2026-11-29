@@ -24,10 +24,10 @@ const DESIGN_VIEW_DISTANCE: float = 16.7
 @export var row_screen_y: float = 0.91
 ## Screen x (0-1) of the row centre
 @export var row_screen_x: float = 0.5
-@export var row_spacing_px: float = 112.0
+@export var row_spacing_px: float = 78.0
 ## Room kept clear at each end of the row (the ability and turn order buttons); a row wider than the rest closes up to fit
 @export var row_side_margin_px: float = 340.0
-@export var group_gap_px: float = 56.0
+@export var group_gap_px: float = 39.0
 ## Distance from the camera to the row (tray units); sets how big row dice look
 @export var row_depth: float = 15.0
 ## Where the tray waits off screen (beyond the top edge), relative to its home (tray units)
@@ -37,6 +37,8 @@ const DESIGN_VIEW_DISTANCE: float = 16.7
 ## Vertical gap (tray units) between dropped dice so they don't start overlapping
 @export var drop_spacing: float = 1.4
 @export var dim_alpha: float = 0.45
+## Die side length (tray units), in the tray and in the row
+@export var die_size: float = 0.7
 
 @onready var tray: Node3D = %Tray
 @onready var dice_root: Node3D = %Dice
@@ -77,7 +79,7 @@ func roll(types: Array[DieType], design: DieDesign) -> Array[DieResult]:
 
 	for i in types.size():
 		var die: Die3D = DIE_SCENE.instantiate()
-		die.setup(i, types[i], design, _scale)
+		die.setup(i, types[i], design, _scale * die_size)
 		# Positioned before entering the tree so it never appears in the tray first
 		die.position = _drop_position(i)
 		die.basis = Basis.from_euler(Vector3(randf() * TAU, randf() * TAU, randf() * TAU))
@@ -85,7 +87,7 @@ func roll(types: Array[DieType], design: DieDesign) -> Array[DieResult]:
 		dice_root.add_child(die)
 		dice.append(die)
 
-	await _settle()
+	await _settle(dice)
 
 	var results: Array[DieResult] = []
 	for die in dice:
@@ -97,6 +99,77 @@ func roll(types: Array[DieType], design: DieDesign) -> Array[DieResult]:
 	rolling = false
 	roll_finished.emit(results)
 	return results
+
+
+## Rolls the dice at [indices] (pool indices) again and returns their new results, in the same order. The rest of the
+## row stays put (and can't be knocked by the falling dice); the row then closes up in order around the new faces.
+## Awaitable.
+func reroll(indices: Array[int]) -> Array[DieResult]:
+	rolling = true
+	var rolled: Array[Die3D] = []
+	for index in indices:
+		var die := get_die(index)
+		if die:
+			rolled.append(die)
+	var shrink := create_tween().set_parallel(true)
+	for die in rolled:
+		shrink.tween_property(die.visual, "scale", Vector3.ONE * 0.01, Anim.t(0.2)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	await shrink.finished
+	# Drop any lift from being picked
+	for die in rolled:
+		die.visual.position = Vector3.ZERO
+
+	var fresh: Array[DieResult] = []
+	var last: Tween
+	if SaveManager.settings_data.fast_dice:
+		for die in rolled:
+			fresh.append(DieResult.new(die.index, die.die_type, randi() % 6))
+		_replace_in_row(fresh)
+		var targets := _row_targets()
+		for i in _row_order.size():
+			var die := get_die(_row_order[i].index)
+			if rolled.has(die):
+				last = _land_in_row(die, targets[i], i * 0.04)
+			else:
+				_slide_to(die, targets[i])
+		if last:
+			await last.finished
+		rolling = false
+		return fresh
+
+	_place()
+	_fade_dim(dim_alpha)
+	await _slide_tray(true)
+	for die in dice:
+		if not rolled.has(die):
+			die.collision.disabled = true
+	for k in rolled.size():
+		var die := rolled[k]
+		die.visual.scale = Vector3.ONE * die.size
+		# Moved while still frozen, then let go
+		die.global_transform = Transform3D(Basis.from_euler(Vector3(randf() * TAU, randf() * TAU, randf() * TAU)), _drop_position(k))
+		die.freeze = false
+		die.linear_velocity = Vector3.ZERO
+		die.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(8.0, 16.0)
+	await _settle(rolled)
+	for die in rolled:
+		fresh.append(DieResult.new(die.index, die.die_type, die.top_face()))
+	_replace_in_row(fresh)
+	var row_targets := _row_targets()
+	for i in _row_order.size():
+		var die := get_die(_row_order[i].index)
+		if rolled.has(die):
+			last = _fly_to(die, row_targets[i].origin, row_targets[i].basis, i * 0.05)
+		else:
+			_slide_to(die, row_targets[i])
+	if last:
+		await last.finished
+	for die in dice:
+		die.collision.disabled = false
+	_fade_dim(0.0)
+	await _slide_tray(false)
+	rolling = false
+	return fresh
 
 
 ## Removes the dice currently shown. Awaitable.
@@ -195,8 +268,8 @@ func _drop_position(order: int) -> Vector3:
 	return spot + Vector3.UP * order * drop_spacing * _scale
 
 
-## Waits for the dice to stop. Tilted dice (resting on a wall or another die) get nudged, then snapped flat.
-func _settle() -> void:
+## Waits for [rolled] to stop. Tilted dice (resting on a wall or another die) get nudged, then snapped flat.
+func _settle(rolled: Array[Die3D]) -> void:
 	var elapsed := 0.0
 	var still_for := 0.0
 	var nudges := 0
@@ -204,10 +277,10 @@ func _settle() -> void:
 		await get_tree().physics_frame
 		var step := get_physics_process_delta_time()
 		elapsed += step
-		still_for = still_for + step if _all_still() else 0.0
+		still_for = still_for + step if _all_still(rolled) else 0.0
 		if still_for < 0.25:
 			continue
-		var tilted := dice.filter(func(d: Die3D): return not d.is_flat())
+		var tilted := rolled.filter(func(d: Die3D): return not d.is_flat())
 		if tilted.is_empty() or nudges >= 2:
 			break
 		nudges += 1
@@ -215,14 +288,14 @@ func _settle() -> void:
 		for die: Die3D in tilted:
 			die.apply_central_impulse(Vector3(randf_range(-1, 1), 3.0, randf_range(-1, 1)) * _scale)
 			die.apply_torque_impulse(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 2.0 * _scale)
-	for die in dice:
+	for die in rolled:
 		die.freeze = true
 		if not die.is_flat():
 			die.snap_flat()
 
 
-func _all_still() -> bool:
-	for die in dice:
+func _all_still(rolled: Array[Die3D]) -> bool:
+	for die in rolled:
 		if die.linear_velocity.length() > 0.05 * _scale or die.angular_velocity.length() > 0.05:
 			return false
 	return true
@@ -233,7 +306,7 @@ func _roll_quick(types: Array[DieType], design: DieDesign) -> Array[DieResult]:
 	var results: Array[DieResult] = []
 	for i in types.size():
 		var die: Die3D = DIE_SCENE.instantiate()
-		die.setup(i, types[i], design, _scale)
+		die.setup(i, types[i], design, _scale * die_size)
 		die.freeze = true
 		die.visible = false
 		dice_root.add_child(die)
@@ -252,7 +325,7 @@ func _roll_quick(types: Array[DieType], design: DieDesign) -> Array[DieResult]:
 
 ## Drops [die] a short way onto its row slot, growing in as it falls, with the same squash landing as a flown die.
 func _land_in_row(die: Die3D, target: Transform3D, delay: float) -> Tween:
-	var size := Vector3.ONE * _scale
+	var size := Vector3.ONE * die.size
 	var start := target.origin + camera.global_basis.y * _scale * 1.2
 	die.global_transform = Transform3D(target.basis, start)
 	die.visual.scale = Vector3.ONE * 0.01
@@ -302,11 +375,23 @@ func refresh_row() -> void:
 	var targets := _row_targets()
 	for i in _row_order.size():
 		var die := get_die(_row_order[i].index)
-		if die == null:
-			continue
-		var tween := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-		tween.tween_property(die, "position", targets[i].origin, Anim.t(0.35))
-		tween.tween_property(die, "quaternion", targets[i].basis.get_rotation_quaternion(), Anim.t(0.35))
+		if die:
+			_slide_to(die, targets[i])
+
+
+func _slide_to(die: Die3D, target: Transform3D) -> void:
+	var tween := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tween.tween_property(die, "position", target.origin, Anim.t(0.35))
+	tween.tween_property(die, "quaternion", target.basis.get_rotation_quaternion(), Anim.t(0.35))
+
+
+## Swaps [fresh] (re-rolled results) into the row order by pool index and re-sorts it.
+func _replace_in_row(fresh: Array[DieResult]) -> void:
+	for result in fresh:
+		for i in _row_order.size():
+			if _row_order[i].index == result.index:
+				_row_order[i] = result
+	_sort_row(_row_order)
 
 
 ## World transform of each row slot, in [_row_order], with a gap between groups.
@@ -348,7 +433,7 @@ func _fly_to(die: Die3D, target: Vector3, target_basis: Basis, delay: float) -> 
 	var control_2 := Vector3(target.x, height, target.z)
 	var from_rotation := die.quaternion
 	var to_rotation := target_basis.get_rotation_quaternion()
-	var size := Vector3.ONE * _scale
+	var size := Vector3.ONE * die.size
 	var tween := create_tween()
 	tween.tween_interval(Anim.t(delay))
 	tween.tween_method(func(t: float):

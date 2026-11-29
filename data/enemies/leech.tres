@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"leech"
 tint = Color(0.5, 0.4, 0.5, 1)
-hp = 6
-move = 3
-attack = 2
-gold = 4
-applies_poison = true
+hp = 4
+move = 4
+attack = 6
+gold = 2
+defence = 0
 texture = ExtResource("tex")

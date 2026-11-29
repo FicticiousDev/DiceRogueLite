@@ -6,11 +6,14 @@ extends BossBehaviour
 ## takes its attack and is knocked aside and dragged along up to [member drag] tiles ([method TurnController.charge]).
 ## If it ends next to the player it hits them again for [member follow_up_damage]. The tiles it charged through turn
 ## difficult for [member dust_rounds] round ends. At half health it calls its minion onto each side of the arena (the
-## points of the arena's six sides, [member EnemyData.minion]).
+## points of the arena's six sides, [member EnemyData.minion]) - if it has one. The Badlands' charger uses it too, with
+## a shorter charge, a drag of 1, no follow-up and no dust.
 
 @export var drag: int = 2
 @export var follow_up_damage: int = 3
 @export var dust_rounds: int = 2
+## Charges each turn, one after another, each aimed afresh at the player (with its own follow-up and dust)
+@export var charges: int = 1
 
 
 func setup(boss: Enemy, _board: Board) -> void:
@@ -18,28 +21,46 @@ func setup(boss: Enemy, _board: Board) -> void:
 
 
 func take_turn(turn: TurnController, boss: Enemy) -> void:
-	var path := plan(turn.board, boss, turn.player)
-	if path.is_empty():
-		return
-	boss.popup(tr("POPUP_CHARGE"), Color(1.0, 0.6, 0.25))
-	await turn.charge(boss, path, drag)
-	if dust_rounds > 0:
-		await turn.board.set_terrain_for(path, Terrain.Type.NORMAL, Terrain.Type.DIFFICULT, dust_rounds)
-	if follow_up_damage > 0:
-		await turn.enemy_follow_up(boss, follow_up_damage)
+	for i in charges:
+		if boss.is_dead() or SaveManager.run_data.health <= 0:
+			return
+		var path := plan(turn.board, boss, turn.player.tile_id)
+		if path.is_empty():
+			return
+		boss.popup(tr("POPUP_CHARGE"), Color(1.0, 0.6, 0.25))
+		await turn.charge(boss, path, drag)
+		if dust_rounds > 0:
+			await turn.board.set_terrain_for(path, Terrain.Type.NORMAL, Terrain.Type.DIFFICULT, dust_rounds)
+		if follow_up_damage > 0:
+			await turn.enemy_follow_up(boss, follow_up_damage)
+
+
+## The charge line hits everything on it; the follow-up comes if the player is on the line or beside where it lands.
+## Only the first of several charges is forecast (the next is aimed from wherever the first leaves everyone).
+func forecast(turn: TurnController, boss: Enemy, intent: EnemyIntent) -> void:
+	var path := plan(turn.board, boss, intent.target)
+	intent.path = path
+	intent.area = path.duplicate()
+	intent.area_damage = boss.data.attack
+	intent.note = tr("INTENT_NOTE_CHARGE") if charges <= 1 else tr("INTENT_NOTE_CHARGES") % charges
+	var near := Hex.distance(Hex.coords(intent.end_tile()), Hex.coords(intent.target)) == 1
+	if follow_up_damage > 0 and path.size() > 0 and (path.has(intent.target) or near):
+		intent.strikes = 1
+		intent.damage = follow_up_damage
 
 
 func on_damaged(turn: TurnController, boss: Enemy, _hp_before: int) -> void:
-	if boss.summoned or boss.is_dead() or boss.hp * 2 > boss.base.hp:
+	if boss.data.minion == null or boss.summoned or boss.is_dead() or boss.hp * 2 > boss.base.hp:
 		return
 	boss.summoned = true
 	await turn.summon(boss, side_tiles(turn.board, boss))
 
 
-## Tiles the charge covers, in order: along the hex line closest to the player's direction that isn't blocked at once.
-func plan(board: Board, boss: Enemy, target: BoardPiece) -> Array[int]:
+## Tiles the charge covers, in order: along the hex line closest to the direction of [target_tile] that isn't blocked
+## at once.
+func plan(board: Board, boss: Enemy, target_tile: int) -> Array[int]:
 	var here := Hex.coords(boss.tile_id)
-	var to_target := board.cell_to_local(Hex.coords(target.tile_id)) - board.cell_to_local(here)
+	var to_target := board.cell_to_local(Hex.coords(target_tile)) - board.cell_to_local(here)
 	var wanted := Vector2(to_target.x, to_target.z).angle()
 	var options: Array[Array] = []
 	for i in Hex.NEIGHBOUR_OFFSETS.size():

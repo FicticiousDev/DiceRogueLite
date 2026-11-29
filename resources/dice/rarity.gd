@@ -1,7 +1,8 @@
 class_name Rarity
 extends RefCounted
 
-## Die rarity tiers. Colour tints the die body; the top tier also glows.
+## Die rarity tiers. Colour tints the die body; the top tier also glows. A die's tier follows its power
+## (DieType.power) by [constant POWER_TIERS].
 
 enum Tier { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY, MYTHIC }
 
@@ -13,6 +14,10 @@ const COLORS: Dictionary[Tier, Color] = {
 	Tier.LEGENDARY: Color(0.96, 0.6, 0.2),
 	Tier.MYTHIC: Color(0.88, 0.14, 0.14),
 }
+
+## Power a die needs for each tier above common. The shared starting dice (power 6-8) are common, characters' own dice
+## (power 16.5-18.5) rare; each face upgrade adds about 1
+const POWER_TIERS: Array[float] = [13.0, 16.5, 20.5, 25.5, 31.0]
 
 ## Localisation keys of the tier names
 const NAMES: Dictionary[Tier, String] = {
@@ -33,3 +38,11 @@ const GLOW: Dictionary[Tier, Array] = {
 ## Translated name of [param tier], e.g. "Rare".
 static func display_name(tier: Tier) -> String:
 	return TranslationServer.translate(NAMES[tier])
+
+
+## The tier a die of [param power] has (see [constant POWER_TIERS]).
+static func of_power(power: float) -> Tier:
+	var tier := 0
+	while tier < POWER_TIERS.size() and power >= POWER_TIERS[tier]:
+		tier += 1
+	return tier as Tier

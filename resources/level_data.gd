@@ -28,5 +28,8 @@ const NAMES: Dictionary[Type, String] = {
 @export var scene: PackedScene
 ## Challenge levels: clear within this many turns for the challenge reward (0 = no limit)
 @export var turn_limit: int = 0
+## Normal and boss levels: clear within this many turns for the turn goal bonus (0 = no goal). Set from simulated
+## clears: about the median character's usual pace on the layout
+@export var target_turns: int = 0
 ## Biome stage the layout is sized for (BiomeData.stage); 0 = any stage (shops). Combat levels with 0 are unused
 @export_range(0, 4) var stage: int = 0

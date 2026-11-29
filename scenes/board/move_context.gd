@@ -12,8 +12,13 @@ var mover: BoardPiece
 var cost_func: Callable
 ## Blink instead of walk: range is hex distance with line of sight, terrain costs ignored
 var teleport: bool = false
+## Charge instead of walk (never with a teleport): a straight line along one of the six hex directions, terrain costs
+## ignored, passing through enemies (see Board.find_reachable)
+var charge: bool = false
 ## Pieces treated as absent, e.g. enemies killed earlier in the plan
 var ignored: Array[BoardPiece] = []
+## Tiles treated as taken (can't be entered or ended on), e.g. where pieces are forecast to stand by then
+var blocked: Array[int] = []
 ## What changed the move (abilities, frozen), for the turn plan's breakdown line
 var notes: PackedStringArray = []
 

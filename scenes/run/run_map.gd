@@ -4,12 +4,14 @@ extends RefCounted
 ## The whole run's level graph, generated up front and stored in RunData.map. Each node is a Dictionary:
 ## level (LevelData id), biome (BiomeData id), next (node indices), row (map position) and seed (level population).
 ## Biomes run 1 -> 2 or 3 -> 4 or 5 -> 6. Each is a layered graph from one entry level to its boss, 4-7 levels
-## deep, with one challenge level and a chance of a shop. Node 0 is the start of the run. A node with "unlock" set
-## gets a Mystery piece (if anything is still locked): [constant UNLOCK_CHANCE] per biome, on one layer of levels.
+## deep, with one challenge level and a shop or two ([constant SHOP_CHANCES]). Node 0 is the start of the run. A
+## node with "unlock" set gets a Mystery piece (if anything is still locked): [constant UNLOCK_CHANCE] per biome, on
+## one layer of levels.
 
 const MIN_DEPTH: int = 4
 const MAX_DEPTH: int = 7
-const SHOP_CHANCE: float = 0.6
+## Chance of a biome's first shop, and of a second one
+const SHOP_CHANCES: Array[float] = [1.0, 0.5]
 const BANK_CHANCE: float = 0.25
 ## Chance a biome has a Mystery piece
 const UNLOCK_CHANCE: float = 0.7
@@ -56,7 +58,7 @@ static func _add_biome(rng: RandomNumberGenerator, nodes: Array[Dictionary], bio
 	for i in depth - 1:
 		_connect(rng, nodes, layers[i], layers[i + 1])
 
-	# One challenge level and maybe a shop, somewhere in the middle - not every route passes them
+	# One challenge level and a shop or two, somewhere in the middle - not every route passes them
 	# A challenge must never be a level's only way on: prefer a spot where that's already true
 	middle.shuffle()
 	var sole_way := func(index: int) -> bool:
@@ -68,8 +70,17 @@ static func _add_biome(rng: RandomNumberGenerator, nodes: Array[Dictionary], bio
 		middle[spot] = swap
 	nodes[middle[0]].type = LevelData.Type.CHALLENGE
 	_ensure_alternative(nodes, layers, middle[0])
-	if rng.randf() < SHOP_CHANCE:
-		nodes[middle[1]].type = LevelData.Type.SHOP_BANK if rng.randf() < BANK_CHANCE else LevelData.Type.SHOP
+	# Shops sit on different layers
+	var shops: Array[int] = []
+	for chance in SHOP_CHANCES:
+		if rng.randf() >= chance:
+			continue
+		var free := middle.slice(1).filter(func(index: int): return shops.all(func(shop: int):
+			return not layers.any(func(layer: Array): return layer.has(index) and layer.has(shop))))
+		if free.is_empty():
+			break
+		shops.append(free[0])
+		nodes[free[0]].type = LevelData.Type.SHOP_BANK if rng.randf() < BANK_CHANCE else LevelData.Type.SHOP
 
 	# Every route through a biome passes one level per layer, so marking a whole layer (one without a shop: shops have
 	# no fight to find it in) means the biome's Mystery piece is met whichever way the player goes

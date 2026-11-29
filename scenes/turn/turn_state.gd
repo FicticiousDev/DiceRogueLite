@@ -14,7 +14,7 @@ var enemy_defence: Dictionary[Enemy, int] = {}
 var attacked: Array[Enemy] = []
 ## One entry per strike an enemy makes back during the plan; each uses up one of its attacks in the enemy turn
 var retaliated: Array[Enemy] = []
-## Active ability uses left (ability id -> uses; a cooldown active has 1 while ready)
+## Active ability uses left (ability id -> uses; a charge active has 1 while charged)
 var uses: Dictionary = {}
 ## Effects lasting the rest of the turn (see Ability.grants_boosts)
 var boosts: Array[StringName] = []
@@ -25,6 +25,9 @@ var stunned: Array[Enemy] = []
 var poisoned: Array[Enemy] = []
 ## Player attacks planned so far this turn
 var attacks: int = 0
+## Tiles the player has moved this turn, and since their last attack (TurnController momentum and standing firm)
+var moved: int = 0
+var moved_since_attack: int = 0
 
 
 func _init(start_tile: int, enemies: Array[Enemy] = []) -> void:
@@ -53,6 +56,8 @@ func copy() -> TurnState:
 	state.stunned = stunned.duplicate()
 	state.poisoned = poisoned.duplicate()
 	state.attacks = attacks
+	state.moved = moved
+	state.moved_since_attack = moved_since_attack
 	state.boosts = boosts.duplicate()
 	state.burning = burning.duplicate()
 	return state
@@ -80,3 +85,9 @@ func dead_enemies() -> Array[BoardPiece]:
 		if enemy_hp[enemy] <= 0:
 			dead.append(enemy)
 	return dead
+
+
+## The player moved [tiles] tiles.
+func add_moved(tiles: int) -> void:
+	moved += tiles
+	moved_since_attack += tiles

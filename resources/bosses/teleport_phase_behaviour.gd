@@ -8,8 +8,8 @@ extends BossBehaviour
 
 ## Stats each form sets, in the order the boss alternates through them
 const FORMS: Array[Dictionary] = [
-	{ "attack_range": 4, "attack": 3, "move": 2, "defence": 1, "pull": 1, "attack_pierce": 0 },
-	{ "attack_range": 1, "attack": 4, "move": 3, "defence": 2, "pull": 0, "attack_pierce": 1 },
+	{ "attack_range": 4, "attack": 6, "move": 2, "defence": 1, "pull": 1, "attack_pierce": 0 },
+	{ "attack_range": 1, "attack": 8, "move": 3, "defence": 2, "pull": 0, "attack_pierce": 1 },
 ]
 
 
@@ -22,6 +22,14 @@ func on_damaged(turn: TurnController, boss: Enemy, hp_before: int) -> void:
 		if boss.is_dead():
 			return
 		await phase(turn, boss)
+
+
+## If the plan empties a segment it teleports and changes form before its turn, so the rest can't be read from here.
+func forecast(turn: TurnController, boss: Enemy, intent: EnemyIntent) -> void:
+	if segments_emptied(boss.base, boss.hp, intent.plan.enemy_hp.get(boss, boss.hp)) > 0:
+		intent.note = tr("INTENT_NOTE_TELEPORTS")
+		return
+	turn.forecast_standard(boss, intent)
 
 
 func apply_form(boss: Enemy, index: int) -> void:

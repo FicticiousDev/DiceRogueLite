@@ -14,7 +14,7 @@ id = &"quick_strike"
 script = ExtResource("3_double_attack_ability")
 id = &"ambush"
 active = true
-cooldown = 3
+charge_cost = 11
 
 [resource]
 script = ExtResource("2_character")
@@ -22,5 +22,5 @@ id = &"assassin"
 order = 1
 tint = Color(0.6, 1, 0.6, 1)
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
-starting_dice = Array[StringName]([&"movement", &"defence", &"attack", &"viper", &"viper"])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"viper", &"shadow"])
 texture = ExtResource("tex")

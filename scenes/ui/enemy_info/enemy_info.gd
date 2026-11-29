@@ -49,6 +49,8 @@ func _build() -> void:
 	if data.applies_fire:
 		_attack.get_child(0).add_child(_icon(FIRE, Color(1.0, 0.55, 0.2), EFFECT_SIZE))
 	add_child(_attack)
+	# Healers and bombers have no attack of their own
+	_attack.visible = data.has_attack()
 	add_child(_chip(MOVE, Symbol.INK[Symbol.Type.MOVE].lightened(0.4), str(data.move)))
 	# Range only matters beyond melee
 	if enemy.reach() > 1:

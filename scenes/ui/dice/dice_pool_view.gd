@@ -60,7 +60,7 @@ func open() -> void:
 	hint.add_theme_font_size_override("font_size", 25)
 	hint.add_theme_color_override("font_color", Color(0.65, 0.65, 0.7))
 	_content.add_child(hint)
-	var grid := DieCard.grid(sorted_types(dice), COLUMNS, VIEW_SIZE)
+	var grid := DieCard.grid(sorted_types(SaveManager.run_data.pool_types()), COLUMNS, VIEW_SIZE)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_content.add_child(grid)
 	var close_button := Button.new()
@@ -81,10 +81,8 @@ func close() -> void:
 		child.queue_free()
 
 
-## The pool's die types, rarest first, then by name.
-static func sorted_types(ids: Array[String]) -> Array[DieType]:
-	var types: Array[DieType] = []
-	for id in ids:
-		types.append(Database.get_content("dice", id))
+## The pool's dice (RunData.pool_types), rarest first, then by name.
+static func sorted_types(pool: Array[DieType]) -> Array[DieType]:
+	var types := pool.duplicate()
 	types.sort_custom(func(a: DieType, b: DieType): return a.rarity > b.rarity or (a.rarity == b.rarity and a.display_name < b.display_name))
 	return types

@@ -6,6 +6,7 @@ extends Node3D
 ## to face the camera. Animate [body] for squash/flip so facing stays independent.
 
 const SHADER: Shader = preload("res://shaders/cutout.gdshader")
+const GHOST_SHADER: Shader = preload("res://shaders/cutout_ghost.gdshader")
 const PADDING: float = 0.08
 
 @export var texture: Texture2D = preload("res://icon.png"):
@@ -42,6 +43,11 @@ const PADDING: float = 0.08
 @export var casts_shadow: bool = true:
 	set(value):
 		casts_shadow = value
+		_rebuild()
+## Below 1: a see-through ghost (a preview of where the piece will be), drawn as the front layer only
+@export_range(0.0, 1.0) var opacity: float = 1.0:
+	set(value):
+		opacity = value
 		_rebuild()
 
 ## Overlay colour, alpha = strength. Set without rebuilding so it can be tweened.
@@ -89,9 +95,14 @@ func _rebuild() -> void:
 	# Bottom of the texture sits on y = 0
 	quad.center_offset = Vector3(0.0, size.y / 2.0 - size.y * PADDING, 0.0)
 
-	for i in layers:
+	# A ghost's edge layers would show through its front
+	var ghost := opacity < 1.0
+	var count := 1 if ghost else layers
+	for i in count:
 		var material := ShaderMaterial.new()
-		material.shader = SHADER
+		material.shader = GHOST_SHADER if ghost else SHADER
+		if ghost:
+			material.set_shader_parameter("opacity", opacity)
 		material.set_shader_parameter("texture_albedo", texture)
 		material.set_shader_parameter("tint", tint)
 		material.set_shader_parameter("outline_width", outline_width)

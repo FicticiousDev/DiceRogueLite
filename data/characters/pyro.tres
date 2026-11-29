@@ -14,8 +14,9 @@ id = &"smoke"
 script = ExtResource("3_attack_modifier_ability")
 id = &"ignite"
 active = true
-cooldown = 3
+charge_cost = 10
 fire = true
+crit_highest = false
 
 [resource]
 script = ExtResource("2_character")
@@ -24,6 +25,6 @@ order = 5
 tint = Color(1, 0.5, 0.3, 1)
 attack_range = 3
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
-starting_dice = Array[StringName]([&"movement", &"defence", &"attack", &"cinder", &"cinder"])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"cinder", &"haze"])
 starts_unlocked = false
 texture = ExtResource("tex")

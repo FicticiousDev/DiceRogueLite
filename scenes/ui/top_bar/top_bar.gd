@@ -50,8 +50,8 @@ var _bank: StatIcon
 var _pool_box: HBoxContainer
 var _pool_view: DieView
 var _pool_label: Label
-## The pool as last shown, to rebuild the die when it changes
-var _pool_shown: Array[String] = []
+## The pool (ids and face upgrades) as last shown, to rebuild the die when it changes
+var _pool_shown: Array = []
 ## Health as drawn (eases towards the real value) and the section count
 var _shown_health: float = -1.0
 var _health_target: int = -1
@@ -158,18 +158,20 @@ func _set_shown_health(value: float) -> void:
 
 ## Rebuilds the pool die when the pool changes.
 func _update_pool() -> void:
-	var dice := SaveManager.run_data.dice
-	_pool_label.text = "%d / %d" % [dice.size(), SaveManager.run_data.max_dice]
-	if dice == _pool_shown:
+	var run := SaveManager.run_data
+	var dice := run.dice
+	_pool_label.text = "%d / %d" % [dice.size(), run.max_dice]
+	var shown := [dice.duplicate(), run.die_upgrades.duplicate(true)]
+	if shown == _pool_shown:
 		return
-	_pool_shown = dice.duplicate()
+	_pool_shown = shown
 	if _pool_view:
 		_pool_view.queue_free()
 		_pool_view = null
 	if _pool_label.get_parent():
 		_pool_box.remove_child(_pool_label)
 	if dice.size() > 0:
-		_pool_view = DieView.create(DicePoolView.sorted_types(dice)[0], DIE_SIZE)
+		_pool_view = DieView.create(DicePoolView.sorted_types(run.pool_types())[0], DIE_SIZE)
 		_pool_view.inspect_on_click = false
 		_pool_view.clicked.connect(pool_pressed.emit)
 		Tooltip.set_info(_pool_view, tr("HUD_YOUR_DICE"), _pool_rows())

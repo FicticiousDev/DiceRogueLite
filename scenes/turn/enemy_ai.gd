@@ -11,11 +11,14 @@ extends RefCounted
 const SEARCH_BUDGET: int = 999
 
 
-## Tiles to move through this turn, excluding the current tile. Empty if the enemy stays put.
-static func find_path(enemy: Enemy, board: Board, target: int) -> Array[int]:
+## Tiles to move through this turn, excluding the current tile. Empty if the enemy stays put. [ignored] / [blocked]
+## (see MoveContext) describe the board as it will be rather than as it is, for forecasts.
+static func find_path(enemy: Enemy, board: Board, target: int, ignored: Array[BoardPiece] = [], blocked: Array[int] = []) -> Array[int]:
 	if enemy.can_hit(target):
 		return []
 	var ctx := MoveContext.new(enemy.tile_id, SEARCH_BUDGET, board.move_cost, enemy)
+	ctx.ignored = ignored
+	ctx.blocked = blocked
 	var endable := board.find_reachable(ctx)
 	var best := -1
 	for tile_id in endable:
@@ -36,9 +39,11 @@ static func find_path(enemy: Enemy, board: Board, target: int) -> Array[int]:
 
 ## For enemies that shoot from as far away as they can: of the tiles reachable this turn (staying put counts) that are in
 ## range of [target] with line of sight, the one furthest from it, least movement on ties. If none is in range it closes
-## in as [method find_path] does.
-static func find_kite_path(enemy: Enemy, board: Board, target: int) -> Array[int]:
+## in as [method find_path] does. [ignored] / [blocked] as for [method find_path].
+static func find_kite_path(enemy: Enemy, board: Board, target: int, ignored: Array[BoardPiece] = [], blocked: Array[int] = []) -> Array[int]:
 	var ctx := MoveContext.new(enemy.tile_id, enemy.data.move, board.move_cost, enemy)
+	ctx.ignored = ignored
+	ctx.blocked = blocked
 	var options := board.find_reachable(ctx)
 	options.append(enemy.tile_id)
 	var target_cell := Hex.coords(target)
@@ -54,7 +59,7 @@ static func find_kite_path(enemy: Enemy, board: Board, target: int) -> Array[int
 			best = tile_id
 			best_distance = distance
 	if best == -1:
-		return find_path(enemy, board, target)
+		return find_path(enemy, board, target, ignored, blocked)
 	if best == enemy.tile_id:
 		var stay: Array[int] = []
 		return stay

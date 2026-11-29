@@ -1,7 +1,7 @@
 class_name AttackArc
 extends MeshInstance3D
 
-## Red arched line from one board position to another, for ranged attacks. A flat ribbon facing the camera,
+## Arched line (red by default) from one board position to another, for ranged attacks. A flat ribbon facing the camera,
 ## rebuilt as it draws in. Positions are in the parent's (board's) space.
 
 const COLOR: Color = Color(1.0, 0.2, 0.15)
@@ -16,15 +16,15 @@ var _to: Vector3
 var _material: StandardMaterial3D
 
 
-## Arc between two tile tops. [progress] 0-1 draws part of it.
-func setup(from: Vector3, to: Vector3, progress: float = 1.0) -> void:
+## Arc between two tile tops in [color]. [progress] 0-1 draws part of it.
+func setup(from: Vector3, to: Vector3, progress: float = 1.0, color: Color = COLOR) -> void:
 	_from = from + Vector3.UP * BASE_HEIGHT
 	_to = to + Vector3.UP * BASE_HEIGHT
 	_material = StandardMaterial3D.new()
 	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_material.albedo_color = COLOR
+	_material.albedo_color = color
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build(progress)
 

@@ -16,5 +16,6 @@ script = ExtResource("9_item")
 id = &"sanctified_armour"
 slot = 0
 rarity = 5
+starts_unlocked = false
 abilities = Array[ExtResource("1_ability")]([SubResource("Resource_sanct0")])
 icon = ExtResource("tex")

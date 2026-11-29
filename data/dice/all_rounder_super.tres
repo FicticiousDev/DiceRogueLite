@@ -8,9 +8,14 @@
 script = ExtResource("2_sym")
 count = 3
 
+[sub_resource type="Resource" id="Resource_all_rounder_super_f0_k11"]
+script = ExtResource("2_sym")
+symbol = 11
+count = 1
+
 [sub_resource type="Resource" id="Resource_all_rounder_super_f0"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_all_rounder_super_s0")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_all_rounder_super_s0"), SubResource("Resource_all_rounder_super_f0_k11")])
 
 [sub_resource type="Resource" id="Resource_all_rounder_super_s1"]
 script = ExtResource("2_sym")
@@ -59,7 +64,6 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_all_rounder_super_s
 [resource]
 script = ExtResource("3_type")
 id = &"all_rounder_super"
-rarity = 2
 faces = Array[ExtResource("1_face")]([SubResource("Resource_all_rounder_super_f0"), SubResource("Resource_all_rounder_super_f1"), SubResource("Resource_all_rounder_super_f2"), SubResource("Resource_all_rounder_super_f3"), SubResource("Resource_all_rounder_super_f4"), SubResource("Resource_all_rounder_super_f5")])
 loot = true
 starts_unlocked = false

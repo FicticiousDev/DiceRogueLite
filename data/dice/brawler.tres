@@ -4,55 +4,67 @@
 [ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_sym"]
 [ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_type"]
 
-[sub_resource type="Resource" id="Resource_braw1"]
+[sub_resource type="Resource" id="Resource_brawler_f0s0"]
 script = ExtResource("2_sym")
+symbol = 0
+count = 1
 
-[sub_resource type="Resource" id="Resource_braw2"]
+[sub_resource type="Resource" id="Resource_brawler_f0"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_braw1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_brawler_f0s0")])
 
-[sub_resource type="Resource" id="Resource_braw3"]
+[sub_resource type="Resource" id="Resource_brawler_f1s0"]
 script = ExtResource("2_sym")
+symbol = 0
 count = 2
 
-[sub_resource type="Resource" id="Resource_braw4"]
+[sub_resource type="Resource" id="Resource_brawler_f1"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_braw3")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_brawler_f1s0")])
 
-[sub_resource type="Resource" id="Resource_braw5"]
+[sub_resource type="Resource" id="Resource_brawler_f2s0"]
 script = ExtResource("2_sym")
+symbol = 0
 count = 2
 
-[sub_resource type="Resource" id="Resource_braw6"]
-script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_braw5")])
-
-[sub_resource type="Resource" id="Resource_braw7"]
+[sub_resource type="Resource" id="Resource_brawler_f2s1"]
 script = ExtResource("2_sym")
+symbol = 12
+count = 1
+
+[sub_resource type="Resource" id="Resource_brawler_f2"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_brawler_f2s0"), SubResource("Resource_brawler_f2s1")])
+
+[sub_resource type="Resource" id="Resource_brawler_f3s0"]
+script = ExtResource("2_sym")
+symbol = 0
 count = 3
 
-[sub_resource type="Resource" id="Resource_braw8"]
+[sub_resource type="Resource" id="Resource_brawler_f3"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_braw7")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_brawler_f3s0")])
 
-[sub_resource type="Resource" id="Resource_braw9"]
+[sub_resource type="Resource" id="Resource_brawler_f4s0"]
 script = ExtResource("2_sym")
 symbol = 1
+count = 1
 
-[sub_resource type="Resource" id="Resource_braw10"]
+[sub_resource type="Resource" id="Resource_brawler_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_braw9")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_brawler_f4s0")])
 
-[sub_resource type="Resource" id="Resource_braw11"]
+[sub_resource type="Resource" id="Resource_brawler_f5s0"]
 script = ExtResource("2_sym")
 symbol = 2
+count = 1
 
-[sub_resource type="Resource" id="Resource_braw12"]
+[sub_resource type="Resource" id="Resource_brawler_f5"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_braw11")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_brawler_f5s0")])
 
 [resource]
 script = ExtResource("3_type")
 id = &"brawler"
-faces = Array[ExtResource("1_face")]([SubResource("Resource_braw2"), SubResource("Resource_braw4"), SubResource("Resource_braw6"), SubResource("Resource_braw8"), SubResource("Resource_braw10"), SubResource("Resource_braw12")])
+faces = Array[ExtResource("1_face")]([SubResource("Resource_brawler_f0"), SubResource("Resource_brawler_f1"), SubResource("Resource_brawler_f2"), SubResource("Resource_brawler_f3"), SubResource("Resource_brawler_f4"), SubResource("Resource_brawler_f5")])
 loot = true

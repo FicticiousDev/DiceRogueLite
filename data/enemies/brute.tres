@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"brute"
 tint = Color(0.8, 0.5, 0.3, 1)
-hp = 13
-move = 2
-attack = 3
+hp = 6
+move = 3
+attack = 5
 defence = 1
-gold = 5
+gold = 3
 texture = ExtResource("tex")

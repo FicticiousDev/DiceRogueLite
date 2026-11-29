@@ -81,6 +81,8 @@ const COMMANDS: Array[Dictionary] = [
 		"desc": "Add a die (or [count] of them) to the player's dice. Raises the pool cap to fit; re-rolls if planning." },
 	{ "name": "removeDie", "args": "<die id> [count]", "min": 1, "max": 2, "scope": Scope.RUN, "group": "Dice (in a run)",
 		"desc": "Take a die (or [count] of them) out of the player's dice; the last die stays. Re-rolls if planning." },
+	{ "name": "faceUpgrade", "args": "", "min": 0, "max": 0, "scope": Scope.RUN, "group": "Dice (in a run)",
+		"desc": "Choose a face upgrade for one of the player's dice (planning or once the level is clear); re-rolls if planning." },
 	{ "name": "reroll", "args": "", "min": 0, "max": 0, "scope": Scope.RUN, "group": "Dice (in a run)",
 		"desc": "Re-roll this turn's dice (planning only)." },
 	{ "name": "showcase", "args": "", "min": 0, "max": 0, "scope": Scope.RUN, "group": "Dice (in a run)",

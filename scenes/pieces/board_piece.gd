@@ -44,6 +44,32 @@ func move_along(path: Array[int]) -> void:
 		moved.emit(from_id, next_id)
 
 
+## Charges through [path] (tile ids) without taking the tiles, calling [on_pass] (awaitable) with each as it gets there,
+## then settles on the last tile of the path that is free once it has passed (pieces in the way may have been knocked
+## aside), or back on its own tile if there is none. Awaitable.
+func charge_along(path: Array[int], on_pass: Callable) -> void:
+	for next_id in path:
+		var to := board.cell_top_local(Hex.coords(next_id))
+		_face(to - position)
+		var tween := create_tween()
+		tween.tween_property(self, "position", to, Anim.t(0.1))
+		await tween.finished
+		await on_pass.call(next_id)
+	var landing := tile_id
+	for tile in path:
+		var piece := board.get_piece(tile)
+		if piece == null or piece == self:
+			landing = tile
+	var rest := board.cell_top_local(Hex.coords(landing))
+	if not position.is_equal_approx(rest):
+		var settle := create_tween()
+		settle.tween_property(self, "position", rest, Anim.t(0.12)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		await settle.finished
+	if landing != tile_id:
+		_set_tile(landing)
+	_land()
+
+
 ## Blinks out of the current tile and back in on [target_id]. Awaitable.
 func teleport_to(target_id: int) -> void:
 	var from_id := tile_id

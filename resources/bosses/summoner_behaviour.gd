@@ -34,6 +34,28 @@ func take_turn(turn: TurnController, boss: Enemy) -> void:
 		await turn.summon(boss, tiles)
 
 
+## Damage from the plan sends it under for the round. Otherwise it attacks from where it is, or from the pool tile it
+## would come up on, or calls minions if there's none.
+func forecast(turn: TurnController, boss: Enemy, intent: EnemyIntent) -> void:
+	if not boss.submerged and intent.plan.enemy_hp.get(boss, boss.hp) < boss.hp:
+		intent.skip = EnemyIntent.Skip.RESTING
+		intent.note = tr("INTENT_NOTE_DIVES")
+		return
+	if not boss.submerged and boss.can_hit(intent.target):
+		intent.strikes = intent.attacks
+		return
+	var avoid: Array[int] = []
+	if boss.submerged:
+		avoid = pool_of(turn.board, boss.tile_id)
+	var tile := attack_tile(turn.board, boss, intent.target, avoid)
+	if tile != -1:
+		intent.path.assign([tile])
+		intent.blinks = true
+		intent.strikes = intent.attacks
+	else:
+		intent.note = tr("INTENT_NOTE_SUMMONS")
+
+
 func on_damaged(turn: TurnController, boss: Enemy, _hp_before: int) -> void:
 	if boss.is_dead() or boss.submerged:
 		return

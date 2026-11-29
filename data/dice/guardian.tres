@@ -1,60 +1,65 @@
 [gd_resource type="Resource" script_class="DieType" format=3 uid="uid://vt66hni7s6jc"]
 
-[ext_resource type="Script" uid="uid://ba8o4whk84k8r" path="res://resources/dice/die_face.gd" id="1_bi3er"]
-[ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_mu4hy"]
-[ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_tx03l"]
+[ext_resource type="Script" uid="uid://ba8o4whk84k8r" path="res://resources/dice/die_face.gd" id="1_face"]
+[ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_sym"]
+[ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_type"]
 
-[sub_resource type="Resource" id="Resource_qavl3"]
-script = ExtResource("2_mu4hy")
-
-[sub_resource type="Resource" id="Resource_3qryi"]
-script = ExtResource("1_bi3er")
-symbols = Array[ExtResource("2_mu4hy")]([SubResource("Resource_qavl3")])
-
-[sub_resource type="Resource" id="Resource_vfmv6"]
-script = ExtResource("2_mu4hy")
-count = 2
-
-[sub_resource type="Resource" id="Resource_q16ct"]
-script = ExtResource("1_bi3er")
-symbols = Array[ExtResource("2_mu4hy")]([SubResource("Resource_vfmv6")])
-
-[sub_resource type="Resource" id="Resource_nsj0s"]
-script = ExtResource("2_mu4hy")
-count = 2
-
-[sub_resource type="Resource" id="Resource_emjpy"]
-script = ExtResource("1_bi3er")
-symbols = Array[ExtResource("2_mu4hy")]([SubResource("Resource_nsj0s")])
-
-[sub_resource type="Resource" id="Resource_8sj8g"]
-script = ExtResource("2_mu4hy")
+[sub_resource type="Resource" id="Resource_guardian_f0_s0"]
+script = ExtResource("2_sym")
 symbol = 1
-count = 2
+count = 3
 
-[sub_resource type="Resource" id="Resource_qguk4"]
-script = ExtResource("1_bi3er")
-symbols = Array[ExtResource("2_mu4hy")]([SubResource("Resource_8sj8g")])
+[sub_resource type="Resource" id="Resource_guardian_f0"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f0_s0")])
 
-[sub_resource type="Resource" id="Resource_ow3x2"]
-script = ExtResource("2_mu4hy")
+[sub_resource type="Resource" id="Resource_guardian_f1_s0"]
+script = ExtResource("2_sym")
+symbol = 1
+count = 3
+
+[sub_resource type="Resource" id="Resource_guardian_f1"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f1_s0")])
+
+[sub_resource type="Resource" id="Resource_guardian_f2_s0"]
+script = ExtResource("2_sym")
+symbol = 1
+count = 4
+
+[sub_resource type="Resource" id="Resource_guardian_f2"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f2_s0")])
+
+[sub_resource type="Resource" id="Resource_guardian_f3_s0"]
+script = ExtResource("2_sym")
 symbol = 5
 
-[sub_resource type="Resource" id="Resource_my8tc"]
-script = ExtResource("1_bi3er")
-symbols = Array[ExtResource("2_mu4hy")]([SubResource("Resource_ow3x2")])
+[sub_resource type="Resource" id="Resource_guardian_f3"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f3_s0")])
 
-[sub_resource type="Resource" id="Resource_whjlc"]
-script = ExtResource("2_mu4hy")
-symbol = 1
+[sub_resource type="Resource" id="Resource_guardian_f4_s0"]
+script = ExtResource("2_sym")
 count = 2
 
-[sub_resource type="Resource" id="Resource_5jlco"]
-script = ExtResource("1_bi3er")
-symbols = Array[ExtResource("2_mu4hy")]([SubResource("Resource_whjlc")])
+[sub_resource type="Resource" id="Resource_guardian_f4_s1"]
+script = ExtResource("2_sym")
+symbol = 12
+
+[sub_resource type="Resource" id="Resource_guardian_f4"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f4_s0"), SubResource("Resource_guardian_f4_s1")])
+
+[sub_resource type="Resource" id="Resource_guardian_f5_s0"]
+script = ExtResource("2_sym")
+symbol = 2
+
+[sub_resource type="Resource" id="Resource_guardian_f5"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f5_s0")])
 
 [resource]
-script = ExtResource("3_tx03l")
+script = ExtResource("3_type")
 id = &"guardian"
-rarity = 1
-faces = Array[ExtResource("1_bi3er")]([SubResource("Resource_3qryi"), SubResource("Resource_q16ct"), SubResource("Resource_emjpy"), SubResource("Resource_qguk4"), SubResource("Resource_my8tc"), SubResource("Resource_5jlco")])
+faces = Array[ExtResource("1_face")]([SubResource("Resource_guardian_f0"), SubResource("Resource_guardian_f1"), SubResource("Resource_guardian_f2"), SubResource("Resource_guardian_f3"), SubResource("Resource_guardian_f4"), SubResource("Resource_guardian_f5")])

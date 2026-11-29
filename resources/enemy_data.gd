@@ -34,6 +34,9 @@ var display_name: String:
 @export var attack_pierce: int = 0
 ## A landed hit (blocked or not) drags the player this many tiles towards it
 @export var pull: int = 0
+## A biome's specialised enemy (its unique rules come from [member behaviour]): spawned rarer and capped per level
+## like ranged ones (BiomeData.special_share / special_weight)
+@export var special: bool = false
 
 @export_group("Boss")
 ## Scale of the cut-out; the piece still stands on one tile
@@ -64,3 +67,8 @@ var description: String:
 		var key := "ENEMY_%s_DESC" % String(id).to_upper()
 		var text := tr(key)
 		return "" if text == key else text
+
+
+## False for enemies with no attack of their own (healers, bombers): they never strike back or attack.
+func has_attack() -> bool:
+	return attack > 0

@@ -36,6 +36,20 @@ func take_turn(turn: TurnController, boss: Enemy) -> void:
 			await turn.mark_avalanche(boss, zone(turn, boss))
 
 
+## A marked avalanche lands first. Then it fights by its shield as the plan leaves it: range is borrowed for the
+## forecast and put back.
+func forecast(turn: TurnController, boss: Enemy, intent: EnemyIntent) -> void:
+	if boss.avalanche.size() > 0:
+		intent.area.assign(boss.avalanche)
+		intent.area_damage = avalanche_damage
+		intent.note = tr("INTENT_NOTE_AVALANCHE")
+	var shielded: bool = intent.plan.enemy_shield.get(boss, boss.shield) > 0
+	var saved := boss.data.attack_range
+	boss.data.attack_range = 1 if shielded else boss.base.attack_range
+	turn.forecast_standard(boss, intent, not shielded)
+	boss.data.attack_range = saved
+
+
 func on_damaged(_turn: TurnController, boss: Enemy, _hp_before: int) -> void:
 	sync_range(boss)
 	# The first break starts the avalanches: one marked at the end of its next turn

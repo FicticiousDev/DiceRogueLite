@@ -2,8 +2,8 @@ class_name SacrificeDialog
 extends CanvasLayer
 
 ## Last stand prompt: pick a die from the pool to sacrifice, or accept defeat. Each die is a card that can be turned
-## or clicked for its six faces.
-## Use: var index: int = await dialog.ask(SaveManager.run_data.dice)  (-1 = no sacrifice)
+## or clicked for its six faces. Offered once per level (TurnController._last_stand).
+## Use: var index: int = await dialog.ask(SaveManager.run_data.pool_types())  (-1 = no sacrifice)
 
 signal answered(index: int)
 
@@ -31,12 +31,12 @@ func _entry() -> Control:
 	return give_up_button
 
 
-func ask(dice_ids: Array[String]) -> int:
+func ask(dice: Array[DieType]) -> int:
 	for child in dice_list.get_children():
 		child.queue_free()
 	dice_list.columns = COLUMNS
-	for i in dice_ids.size():
-		var card := DieCard.create(Database.get_content("dice", dice_ids[i]), VIEW_SIZE, "SACRIFICE")
+	for i in dice.size():
+		var card := DieCard.create(dice[i], VIEW_SIZE, tr("BTN_SACRIFICE"))
 		card.button_pressed.connect(answered.emit.bind(i))
 		dice_list.add_child(card)
 

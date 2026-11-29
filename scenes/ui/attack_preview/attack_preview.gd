@@ -157,7 +157,7 @@ func _die_part(result: DieResult, ctx: AttackContext, part: int) -> Control:
 	return box
 
 
-## The attack's modifiers as icon + text chips: stun, poison, pierce, range, area.
+## The attack's modifiers as icon + text chips: stun, poison, pierce, knockback, momentum, range, area.
 func _modifier_chips(ctx: AttackContext, results: Array[DieResult]) -> Array[Control]:
 	var chips: Array[Control] = []
 	if ctx.stun:
@@ -166,6 +166,10 @@ func _modifier_chips(ctx: AttackContext, results: Array[DieResult]) -> Array[Con
 		chips.append(_chip(Symbol.ICONS[Symbol.Type.POISON], Symbol.INK[Symbol.Type.POISON], "poison", true))
 	if ctx.penetrate > 0:
 		chips.append(_chip(Symbol.ICONS[Symbol.Type.PENETRATE], Symbol.INK[Symbol.Type.PENETRATE].lightened(0.3), tr("PREVIEW_PIERCE") % ctx.penetrate, true))
+	if ctx.knockback > 0:
+		chips.append(_chip(Symbol.ICONS[Symbol.Type.KNOCKBACK], Symbol.INK[Symbol.Type.KNOCKBACK].lightened(0.3), tr("PREVIEW_KNOCKBACK"), true))
+	if ctx.momentum > 0:
+		chips.append(_chip(Symbol.ICONS[Symbol.Type.MOVE], Symbol.INK[Symbol.Type.MOVE].lightened(0.4), tr("PREVIEW_MOMENTUM") % ctx.momentum, true))
 	# Combined dice keep only the range they all share
 	var range_bonus := -1
 	var range_lost := false
@@ -243,5 +247,5 @@ func _animate() -> Tween:
 
 
 func _make_key(results: Array[DieResult], ctx: AttackContext, armed: Array[Ability], target: Enemy, target_hp: int) -> String:
-	return "%s|%s|%s|%s|%d|%d|%s" % [results.map(func(r: DieResult): return "%d:%d" % [r.index, r.value()]), ctx.parts, ctx.part_multipliers,
-		armed.map(func(a: Ability): return a.id), target.get_instance_id() if target else 0, target_hp, ctx.damage()]
+	return "%s|%s|%s|%s|%d|%d|%s|%d" % [results.map(func(r: DieResult): return "%d:%d" % [r.index, r.value()]), ctx.parts, ctx.part_multipliers,
+		armed.map(func(a: Ability): return a.id), target.get_instance_id() if target else 0, target_hp, ctx.damage(), ctx.raw()]

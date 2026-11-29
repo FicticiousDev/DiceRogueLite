@@ -28,6 +28,13 @@ var display_name: String:
 @export var boss_level: StringName
 ## Enemies on a normal level (min, max); boss levels have only the boss (and its minions), challenge levels the max + 2
 @export var enemy_count: Vector2i = Vector2i(3, 4)
+## A level has at most this share of ranged enemies (rounded up), each ranged type this much as likely to be drawn as
+## a melee one
+@export_range(0.0, 1.0) var ranged_share: float = 0.25
+@export_range(0.0, 1.0) var ranged_weight: float = 0.5
+## The same for the biome's specialised enemies (EnemyData.special); a type both ranged and special counts for both
+@export_range(0.0, 1.0) var special_share: float = 0.25
+@export_range(0.0, 1.0) var special_weight: float = 0.5
 
 
 ## The tile texture for [type] in this biome, or null if it has none.

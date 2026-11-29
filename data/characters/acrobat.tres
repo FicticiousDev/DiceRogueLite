@@ -3,29 +3,31 @@
 [ext_resource type="Script" path="res://resources/abilities/ability.gd" id="1_ability"]
 [ext_resource type="Script" path="res://resources/character_data.gd" id="2_character"]
 [ext_resource type="Script" path="res://resources/abilities/dash_ability.gd" id="3_dash_ability"]
-[ext_resource type="Script" path="res://resources/abilities/die_bonus_ability.gd" id="4_die_bonus_ability"]
+[ext_resource type="Script" path="res://resources/abilities/movement_bonus_ability.gd" id="4_movement_bonus_ability"]
 [ext_resource type="Texture2D" path="res://assets/pieces/characters/acrobat.png" id="tex"]
 
 [sub_resource type="Resource" id="Ability_passive"]
-script = ExtResource("4_die_bonus_ability")
+script = ExtResource("4_movement_bonus_ability")
 id = &"nimble"
-category = 2
+momentum_bonus = 2
+momentum_tiles = -2
 
 [sub_resource type="Resource" id="Ability_active"]
 script = ExtResource("3_dash_ability")
 id = &"leap"
 active = true
-cooldown = 3
+charge_cost = 8
 use = 3
-reach = 4
-damage = 3
+reach = 5
+damage = 7
 
 [resource]
 script = ExtResource("2_character")
 id = &"acrobat"
 order = 4
 tint = Color(1, 0.6, 0.8, 1)
+max_hp = 7
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
-starting_dice = Array[StringName]([&"movement", &"defence", &"attack", &"tumble", &"tumble"])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"flourish", &"tumble"])
 starts_unlocked = false
 texture = ExtResource("tex")

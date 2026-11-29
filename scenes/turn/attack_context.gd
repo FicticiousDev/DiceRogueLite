@@ -38,6 +38,9 @@ var aoe_tiles: Array[int] = []
 var stun: bool = false
 var poison: bool = false
 var penetrate: int = 0
+## Tiles the target is pushed straight away from the player after the hit (knockback faces; 0 once pinned), and which way
+var knockback: int = 0
+var knockback_offset: Vector2i = Vector2i.ZERO
 ## The player's first attack of the turn (Quick Strike crits it)
 var first_attack: bool = false
 ## Sets what it hits on fire: half the damage dealt to each target again at the start of the next round
@@ -46,6 +49,10 @@ var fire: bool = false
 var distance: int = 0
 ## Flat damage added after the parts and their multipliers (crits included), before defence
 var bonus: int = 0
+## Of [member bonus]: the momentum bonus (TurnController.MOMENTUM_BONUS)
+var momentum: int = 0
+## Of [member defence] on a hit on the player: the standing-firm bonus (TurnController.STEADY_BONUS)
+var steady: int = 0
 ## Names of the abilities that changed this attack, for the turn plan
 var notes: PackedStringArray = []
 ## What kind of attack it is when it isn't a plain swing (a charge, flames), for the turn plan

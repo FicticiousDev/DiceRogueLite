@@ -7,9 +7,10 @@
 script = ExtResource("1")
 id = &"stalker"
 tint = Color(0.7, 0.55, 0.4, 1)
-hp = 7
+hp = 4
 move = 4
-attack = 3
+attack = 5
 attacks_first = true
-gold = 5
+gold = 3
+defence = 0
 texture = ExtResource("tex")

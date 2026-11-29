@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://resources/enemy_data.gd" id="1"]
+[ext_resource type="Script" path="res://resources/bosses/bomber_behaviour.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/pieces/enemies/ashlands/bomber.png" id="tex"]
+
+[sub_resource type="Resource" id="Resource_behaviour"]
+script = ExtResource("2")
+fuse_range = 2
+damage = 4
+
+[resource]
+script = ExtResource("1")
+id = &"bomber"
+tint = Color(1, 0.3, 0.15, 1)
+hp = 5
+move = 3
+attack = 0
+gold = 4
+special = true
+defence = 0
+behaviour = SubResource("Resource_behaviour")
+texture = ExtResource("tex")

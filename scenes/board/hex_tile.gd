@@ -14,6 +14,7 @@ const HIGHLIGHT_COLORS: Dictionary[Highlight, Color] = {
 const SELECTED_COLOR: Color = Color(1.0, 1.0, 1.0, 0.45)
 const MARK_COLOR: Color = Color(0.7, 0.35, 1.0)
 const WARNING_COLOR: Color = Color(1.0, 0.2, 0.15, 0.6)
+const THREAT_COLOR: Color = Color(1.0, 0.5, 0.1, 0.5)
 ## Body radius as a fraction of the cell radius, leaving a small gap between tiles
 const BODY_SCALE: float = 0.95
 ## Circumradius of the tile models in assets/tiles/models; bodies are scaled to fit the cell
@@ -39,6 +40,7 @@ var highlight: Highlight = Highlight.NONE
 var piece: BoardPiece
 var played: bool = false
 var _warning: MeshInstance3D
+var _threat: MeshInstance3D
 
 # Shared between all tiles, keyed by biome/terrain/highlight
 static var _body_materials: Dictionary = {}
@@ -73,6 +75,8 @@ func _apply_terrain() -> void:
 	selected_mesh.position.y = top_height() + 0.02
 	if _warning:
 		_warning.position.y = top_height() + 0.015
+	if _threat:
+		_threat.position.y = top_height() + 0.012
 
 
 ## Turns the tile into [type] in [tile_biome]'s look: it pinches in, changes and springs back. Awaitable.
@@ -136,6 +140,23 @@ func set_warning(on: bool) -> void:
 	var pulse := _warning.create_tween().set_loops()
 	pulse.tween_property(material, "albedo_color:a", WARNING_COLOR.a * 0.35, Anim.t(0.6)).set_trans(Tween.TRANS_SINE)
 	pulse.tween_property(material, "albedo_color:a", WARNING_COLOR.a, Anim.t(0.6)).set_trans(Tween.TRANS_SINE)
+
+
+## Shows or hides a steady orange hex inside the tile: an enemy is forecast to attack it in the coming enemy turn.
+func set_threat(on: bool) -> void:
+	if not on:
+		if _threat:
+			_threat.queue_free()
+			_threat = null
+		return
+	if _threat:
+		return
+	_threat = MeshInstance3D.new()
+	_threat.mesh = _get_overlay_mesh(0.6)
+	_threat.material_override = _get_overlay_material(THREAT_COLOR)
+	_threat.position.y = top_height() + 0.012
+	_threat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_threat)
 
 
 # ===========================================================================================================================================

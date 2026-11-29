@@ -7,10 +7,11 @@
 script = ExtResource("1")
 id = &"scorcher"
 tint = Color(1, 0.4, 0.2, 1)
-hp = 11
+hp = 6
 move = 2
-attack = 3
+attack = 6
 attack_range = 4
 attacks_first = true
-gold = 8
+gold = 5
+defence = 0
 texture = ExtResource("tex")

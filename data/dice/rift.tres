@@ -1,67 +1,82 @@
 [gd_resource type="Resource" script_class="DieType" format=3]
 
-[ext_resource type="Script" path="res://resources/dice/die_face.gd" id="1_face"]
-[ext_resource type="Script" path="res://resources/dice/face_symbol.gd" id="2_symbol"]
-[ext_resource type="Script" path="res://resources/dice/die_type.gd" id="3_type"]
+[ext_resource type="Script" uid="uid://ba8o4whk84k8r" path="res://resources/dice/die_face.gd" id="1_face"]
+[ext_resource type="Script" uid="uid://cvbhunpruoras" path="res://resources/dice/face_symbol.gd" id="2_sym"]
+[ext_resource type="Script" uid="uid://bumdsq01d4gdw" path="res://resources/dice/die_type.gd" id="3_type"]
 
-[sub_resource type="Resource" id="Symbol_0_0"]
-script = ExtResource("2_symbol")
+[sub_resource type="Resource" id="Resource_rift_f0_s0"]
+script = ExtResource("2_sym")
 symbol = 2
 count = 3
 
-[sub_resource type="Resource" id="Symbol_0_1"]
-script = ExtResource("2_symbol")
+[sub_resource type="Resource" id="Resource_rift_f0_s1"]
+script = ExtResource("2_sym")
 symbol = 6
 
-[sub_resource type="Resource" id="Face_0"]
+[sub_resource type="Resource" id="Resource_rift_f0"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_symbol")]([SubResource("Symbol_0_0"), SubResource("Symbol_0_1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f0_s0"), SubResource("Resource_rift_f0_s1")])
 
-[sub_resource type="Resource" id="Symbol_1_0"]
-script = ExtResource("2_symbol")
-symbol = 5
-
-[sub_resource type="Resource" id="Face_1"]
-script = ExtResource("1_face")
-symbols = Array[ExtResource("2_symbol")]([SubResource("Symbol_1_0")])
-
-[sub_resource type="Resource" id="Symbol_2_0"]
-script = ExtResource("2_symbol")
-symbol = 5
-
-[sub_resource type="Resource" id="Face_2"]
-script = ExtResource("1_face")
-symbols = Array[ExtResource("2_symbol")]([SubResource("Symbol_2_0")])
-
-[sub_resource type="Resource" id="Symbol_3_0"]
-script = ExtResource("2_symbol")
+[sub_resource type="Resource" id="Resource_rift_f1_s0"]
+script = ExtResource("2_sym")
+symbol = 2
 count = 2
 
-[sub_resource type="Resource" id="Face_3"]
+[sub_resource type="Resource" id="Resource_rift_f1_s1"]
+script = ExtResource("2_sym")
+symbol = 6
+
+[sub_resource type="Resource" id="Resource_rift_f1"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_symbol")]([SubResource("Symbol_3_0")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f1_s0"), SubResource("Resource_rift_f1_s1")])
 
-[sub_resource type="Resource" id="Symbol_4_0"]
-script = ExtResource("2_symbol")
+[sub_resource type="Resource" id="Resource_rift_f2_s0"]
+script = ExtResource("2_sym")
+symbol = 2
+count = 2
 
-[sub_resource type="Resource" id="Symbol_4_1"]
-script = ExtResource("2_symbol")
+[sub_resource type="Resource" id="Resource_rift_f2_s1"]
+script = ExtResource("2_sym")
+symbol = 6
+
+[sub_resource type="Resource" id="Resource_rift_f2"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f2_s0"), SubResource("Resource_rift_f2_s1")])
+
+[sub_resource type="Resource" id="Resource_rift_f3_s0"]
+script = ExtResource("2_sym")
+symbol = 2
+count = 2
+
+[sub_resource type="Resource" id="Resource_rift_f3"]
+script = ExtResource("1_face")
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f3_s0")])
+
+[sub_resource type="Resource" id="Resource_rift_f4_s0"]
+script = ExtResource("2_sym")
+count = 2
+
+[sub_resource type="Resource" id="Resource_rift_f4_s1"]
+script = ExtResource("2_sym")
 symbol = 3
 
-[sub_resource type="Resource" id="Face_4"]
+[sub_resource type="Resource" id="Resource_rift_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_symbol")]([SubResource("Symbol_4_0"), SubResource("Symbol_4_1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f4_s0"), SubResource("Resource_rift_f4_s1")])
 
-[sub_resource type="Resource" id="Symbol_5_0"]
-script = ExtResource("2_symbol")
+[sub_resource type="Resource" id="Resource_rift_f5_s0"]
+script = ExtResource("2_sym")
 count = 2
 
-[sub_resource type="Resource" id="Face_5"]
+[sub_resource type="Resource" id="Resource_rift_f5_s1"]
+script = ExtResource("2_sym")
+symbol = 12
+
+[sub_resource type="Resource" id="Resource_rift_f5"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_symbol")]([SubResource("Symbol_5_0")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f5_s0"), SubResource("Resource_rift_f5_s1")])
 
 [resource]
 script = ExtResource("3_type")
 id = &"rift"
-rarity = 1
-faces = Array[ExtResource("1_face")]([SubResource("Face_0"), SubResource("Face_1"), SubResource("Face_2"), SubResource("Face_3"), SubResource("Face_4"), SubResource("Face_5")])
+faces = Array[ExtResource("1_face")]([SubResource("Resource_rift_f0"), SubResource("Resource_rift_f1"), SubResource("Resource_rift_f2"), SubResource("Resource_rift_f3"), SubResource("Resource_rift_f4"), SubResource("Resource_rift_f5")])

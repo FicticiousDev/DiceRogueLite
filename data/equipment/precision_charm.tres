@@ -9,12 +9,13 @@
 script = ExtResource("2_modifier")
 id = &"precision"
 crit_highest = true
-uses_per_level = 1
+uses_per_level = 2
 
 [resource]
 script = ExtResource("9_item")
 id = &"precision_charm"
 slot = 2
 rarity = 3
+starts_unlocked = false
 abilities = Array[ExtResource("1_ability")]([SubResource("Resource_preci0")])
 icon = ExtResource("tex")

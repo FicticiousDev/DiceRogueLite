@@ -4,7 +4,7 @@ extends Node3D
 ## An enemy's on-board stats. Lives under the cut-out so it moves and turns about Y with it:
 ## - [EnemyHealthBar] (health, defence bar, retaliation sword, boss crown) on the piece's top edge, just in front of it so it draws over the
 ##   frame, with the [EnemyInfo] row of chips above it; both tilt back together about the bar's base towards the camera
-## - status badges (stunned, poisoned, on fire) stacked down the piece's top-right corner, faded while only planned
+## - status badges (stunned, poisoned, on fire, fuse lit) stacked down the piece's top-right corner, faded while only planned
 ## Viewports are drawn at roughly twice screen density at the usual camera distance; much more and the textures
 ## alias when shrunk (they have no mipmaps).
 
@@ -16,6 +16,8 @@ const DISC: Texture2D = preload("res://assets/pieces/enemy_badge.png")
 const STUN_COLOR: Color = Color(1.0, 0.75, 0.3)
 const POISON_COLOR: Color = Color(0.55, 1.0, 0.45)
 const FIRE_COLOR: Color = Color(1.0, 0.55, 0.2)
+const FUSE: Texture2D = preload("res://assets/ui/icons/fuse.png")
+const FUSE_COLOR: Color = Color(1.0, 0.3, 0.15)
 const HEALTH_PIXEL_SIZE: float = 0.0065
 ## Health bar width relative to the piece's
 const HEALTH_WIDTH_SCALE: float = 1.38
@@ -39,6 +41,7 @@ var _chips_sprite: Sprite3D
 var _stun: Sprite3D
 var _poison: Sprite3D
 var _fire: Sprite3D
+var _fuse: Sprite3D
 
 
 func setup(enemy: Enemy) -> void:
@@ -60,6 +63,7 @@ func setup(enemy: Enemy) -> void:
 	_stun = _badge(STUN, STUN_COLOR)
 	_poison = _badge(POISON, POISON_COLOR)
 	_fire = _badge(FIRE, FIRE_COLOR)
+	_fuse = _badge(FUSE, FUSE_COLOR)
 
 
 func _process(_delta: float) -> void:
@@ -95,7 +99,8 @@ func _fit() -> void:
 func _update_badges() -> void:
 	var cutout := _enemy.cutout
 	var corner := Vector3(cutout.width() / 2.0 - BADGE_SIZE / 2.0, cutout.height - BADGE_SIZE / 2.0, cutout.thickness / 2.0 + 0.015)
-	for entry: Array in [[_stun, _enemy.stunned, _enemy.preview_stunned], [_poison, _enemy.poisoned, _enemy.preview_poisoned], [_fire, _enemy.burn > 0, _enemy.preview_burning]]:
+	for entry: Array in [[_stun, _enemy.stunned, _enemy.preview_stunned], [_poison, _enemy.poisoned, _enemy.preview_poisoned], [_fire, _enemy.burn > 0, _enemy.preview_burning],
+			[_fuse, _enemy.fuse_lit, false]]:
 		var badge: Sprite3D = entry[0]
 		badge.visible = entry[1] or entry[2]
 		if badge.visible:

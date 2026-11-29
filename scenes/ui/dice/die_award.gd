@@ -98,10 +98,7 @@ func present(type: DieType, source: String, max_size: int) -> bool:
 	if full:
 		_content.add_child(_label(tr("DICE_POOL_FULL") % [run.dice.size(), max_size],
 			28, Color.WHITE))
-		var types: Array[DieType] = []
-		for id in run.dice:
-			types.append(Database.get_content("dice", id))
-		var grid := DieCard.grid(types, POOL_COLUMNS, POOL_VIEW, tr("DICE_SWAP_OUT"))
+		var grid := DieCard.grid(run.pool_types(), POOL_COLUMNS, POOL_VIEW, tr("DICE_SWAP_OUT"))
 		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_content.add_child(grid)
 		for i in grid.get_child_count():
@@ -149,7 +146,7 @@ func present(type: DieType, source: String, max_size: int) -> bool:
 
 func _collect() -> void:
 	var run := SaveManager.run_data
-	run.dice.append(String(_new_type.id))
+	run.add_die(String(_new_type.id))
 	run.dice_obtained += 1
 	_taken = true
 	_finished.emit()
@@ -163,10 +160,10 @@ func _choose_swap(index: int) -> void:
 	_swap_button.text = tr("BTN_SWAP_PAIR") % [_cards[_swap_index].die_type.display_name, _new_type.display_name] if _swap_index != -1 else tr("BTN_SWAP")
 
 
-## Replaces the chosen die in place, so pool indices (and any dice rolled this turn) stay put.
+## Replaces the chosen die in place, so pool indices (and any dice rolled this turn) stay put. Its face upgrades go with it.
 func _swap() -> void:
 	var run := SaveManager.run_data
-	run.dice[_swap_index] = String(_new_type.id)
+	run.replace_die(_swap_index, String(_new_type.id))
 	run.dice_obtained += 1
 	_taken = true
 	var card := _cards[_swap_index]

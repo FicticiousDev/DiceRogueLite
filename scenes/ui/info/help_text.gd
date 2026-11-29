@@ -44,6 +44,10 @@ static func symbol(type: Symbol.Type, count: int, face: DieFace) -> String:
 			return TranslationServer.translate("HELP_SYMBOL_PIERCE") % [count, count]
 		Symbol.Type.RANGE:
 			return TranslationServer.translate("HELP_SYMBOL_RANGE") % [count, count]
+		Symbol.Type.KNOCKBACK:
+			return TranslationServer.translate("HELP_SYMBOL_KNOCKBACK") % TurnController.PIN_BONUS
+		Symbol.Type.CHARGE:
+			return TranslationServer.translate("HELP_SYMBOL_CHARGE") % [TurnController.CHARGE_DAMAGE, TurnController.PIN_BONUS]
 	return ""
 
 
@@ -52,7 +56,8 @@ const SYMBOL_NAMES: Dictionary[Symbol.Type, String] = {
 	Symbol.Type.ATTACK: "SYMBOL_ATTACK", Symbol.Type.DEFENCE: "SYMBOL_DEFENCE", Symbol.Type.MOVE: "SYMBOL_MOVE", Symbol.Type.CRIT: "SYMBOL_CRIT",
 	Symbol.Type.INSTA_KILL: "SYMBOL_INSTA_KILL", Symbol.Type.DODGE: "SYMBOL_DODGE", Symbol.Type.TELEPORT: "SYMBOL_TELEPORT",
 	Symbol.Type.BUFF: "SYMBOL_BUFF", Symbol.Type.STUN: "SYMBOL_STUN", Symbol.Type.POISON: "SYMBOL_POISON", Symbol.Type.PENETRATE: "SYMBOL_PIERCE",
-	Symbol.Type.RANGE: "SYMBOL_RANGE",
+	Symbol.Type.RANGE: "SYMBOL_RANGE", Symbol.Type.KNOCKBACK: "SYMBOL_KNOCKBACK",
+	Symbol.Type.CHARGE: "SYMBOL_CHARGE",
 }
 
 ## Lower-case names of what a buff face boosts (localisation keys)
@@ -65,6 +70,8 @@ const BUFF_TARGETS: Dictionary[Symbol.Type, String] = {
 static func face_summary(face: DieFace) -> String:
 	if face.is_buff():
 		return TranslationServer.translate("HELP_FACE_BUFF") % TranslationServer.translate(BUFF_TARGETS[face.buff_target])
+	if face.is_blank():
+		return TranslationServer.translate("HELP_FACE_BLANK")
 	var parts: PackedStringArray = []
 	for face_symbol in face.symbols:
 		var name: String = TranslationServer.translate(SYMBOL_NAMES[face_symbol.symbol])
@@ -79,6 +86,8 @@ static func face_summary(face: DieFace) -> String:
 ## Tooltip rows for every symbol on [face] (as shown, buffs included).
 static func face_rows(face: DieFace) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
+	if face.is_blank():
+		rows.append(InfoPanel.row(DieFaceTextures.get_textures(face)[0], Color.WHITE, TranslationServer.translate("HELP_FACE_BLANK_DESC")))
 	for face_symbol in face.symbols:
 		rows.append(InfoPanel.row(Symbol.ICONS[face_symbol.symbol], Symbol.INK[face_symbol.symbol].lightened(0.35),
 			symbol(face_symbol.symbol, face_symbol.count, face), true))
