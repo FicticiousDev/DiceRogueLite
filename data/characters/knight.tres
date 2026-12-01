@@ -24,5 +24,6 @@ id = &"knight"
 order = 0
 tint = Color(0.55, 0.75, 1, 1)
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
-starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"guardian", &"valour"])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"guardian"])
+starting_effects = Array[int]([8, 13])
 texture = ExtResource("tex")

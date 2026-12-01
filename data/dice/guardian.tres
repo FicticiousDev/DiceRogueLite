@@ -7,7 +7,7 @@
 [sub_resource type="Resource" id="Resource_guardian_f0_s0"]
 script = ExtResource("2_sym")
 symbol = 1
-count = 3
+count = 4
 
 [sub_resource type="Resource" id="Resource_guardian_f0"]
 script = ExtResource("1_face")
@@ -15,7 +15,6 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f0_s0")])
 
 [sub_resource type="Resource" id="Resource_guardian_f1_s0"]
 script = ExtResource("2_sym")
-symbol = 1
 count = 3
 
 [sub_resource type="Resource" id="Resource_guardian_f1"]
@@ -24,12 +23,15 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f1_s0")])
 
 [sub_resource type="Resource" id="Resource_guardian_f2_s0"]
 script = ExtResource("2_sym")
-symbol = 1
-count = 4
+count = 2
+
+[sub_resource type="Resource" id="Resource_guardian_f2_s1"]
+script = ExtResource("2_sym")
+symbol = 8
 
 [sub_resource type="Resource" id="Resource_guardian_f2"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f2_s0")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f2_s0"), SubResource("Resource_guardian_f2_s1")])
 
 [sub_resource type="Resource" id="Resource_guardian_f3_s0"]
 script = ExtResource("2_sym")
@@ -43,17 +45,14 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f3_s0")])
 script = ExtResource("2_sym")
 count = 2
 
-[sub_resource type="Resource" id="Resource_guardian_f4_s1"]
-script = ExtResource("2_sym")
-symbol = 12
-
 [sub_resource type="Resource" id="Resource_guardian_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f4_s0"), SubResource("Resource_guardian_f4_s1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f4_s0")])
 
 [sub_resource type="Resource" id="Resource_guardian_f5_s0"]
 script = ExtResource("2_sym")
-symbol = 2
+symbol = 1
+count = 3
 
 [sub_resource type="Resource" id="Resource_guardian_f5"]
 script = ExtResource("1_face")

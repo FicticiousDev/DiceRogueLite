@@ -26,11 +26,12 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_viper_f1_s0"), SubR
 
 [sub_resource type="Resource" id="Resource_viper_f2_s0"]
 script = ExtResource("2_sym")
-count = 2
+symbol = 2
+count = 3
 
 [sub_resource type="Resource" id="Resource_viper_f2_s1"]
 script = ExtResource("2_sym")
-symbol = 12
+symbol = 6
 
 [sub_resource type="Resource" id="Resource_viper_f2"]
 script = ExtResource("1_face")
@@ -38,27 +39,28 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_viper_f2_s0"), SubR
 
 [sub_resource type="Resource" id="Resource_viper_f3_s0"]
 script = ExtResource("2_sym")
-count = 2
-
-[sub_resource type="Resource" id="Resource_viper_f3_s1"]
-script = ExtResource("2_sym")
-symbol = 3
+symbol = 1
+count = 3
 
 [sub_resource type="Resource" id="Resource_viper_f3"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_viper_f3_s0"), SubResource("Resource_viper_f3_s1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_viper_f3_s0")])
 
 [sub_resource type="Resource" id="Resource_viper_f4_s0"]
 script = ExtResource("2_sym")
 count = 2
 
+[sub_resource type="Resource" id="Resource_viper_f4_s1"]
+script = ExtResource("2_sym")
+symbol = 3
+
 [sub_resource type="Resource" id="Resource_viper_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_viper_f4_s0")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_viper_f4_s0"), SubResource("Resource_viper_f4_s1")])
 
 [sub_resource type="Resource" id="Resource_viper_f5_s0"]
 script = ExtResource("2_sym")
-symbol = 2
+symbol = 5
 
 [sub_resource type="Resource" id="Resource_viper_f5"]
 script = ExtResource("1_face")

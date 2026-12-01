@@ -122,7 +122,7 @@ func steady_bonus_change() -> int:
 	return 0
 
 
-## BLOCK actives: true if the hit is sent on to an enemy the player picks rather than just blocked (RedirectAbility).
+## BLOCK actives: true if the hit is sent on to enemies next to the player rather than just blocked (RedirectAbility).
 func redirects() -> bool:
 	return false
 

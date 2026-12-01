@@ -1,11 +1,12 @@
 class_name RedirectAbility
 extends Ability
 
-## Active (block prompt): an enemy striking back (a retaliation or a first strike) has its hit sent on to any enemy the
-## player picks within as many tiles of the player as the striker stands away, with line of sight. The hit lands as
-## rolled, times [member multiplier]; the new target's defence applies.
+## Active (block prompt): any hit on the player is sent on to up to [member targets] random enemies next to them
+## instead. Each takes the hit as rolled, times [member multiplier]; their own defence applies. Only offered with an
+## enemy next to the player.
 
-@export var multiplier: int = 1
+@export var multiplier: int = 2
+@export var targets: int = 3
 
 
 func _init() -> void:

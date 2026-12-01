@@ -7,6 +7,7 @@ extends CanvasLayer
 ## Runs while the game is paused (chest upgrades pause it mid-move).
 ## Use: await screen.present("Level clear reward") - upgrades a die in the run's pool, true if one was upgraded.
 ## [method choose] only picks, for other dice (permanent upgrades): Vector3i(die index, face, Symbol.Type) or [constant NONE].
+## Either can be limited to some effects (a run's free starting upgrades: CharacterData.starting_effects).
 
 signal _finished
 
@@ -31,6 +32,8 @@ var _die: int = -1
 var _face: int = -1
 var _symbol: int = -1
 var _choice: Vector3i = NONE
+## Symbol.Types that may be added; empty for any
+var _effects: Array[int] = []
 
 
 func _ready() -> void:
@@ -53,28 +56,44 @@ func _ready() -> void:
 	ButtonPrompt.footer(self, ButtonPrompt.standard("PROMPT_SELECT", ""))
 
 
-## One face upgrade for a die in the run's pool, from [source]. Returns true unless it was left.
-func present(source: String) -> bool:
+## One face upgrade for a die in the run's pool, from [source], adding only [effects] if any are given. Returns true
+## unless it was left.
+func present(source: String, effects: Array[int] = []) -> bool:
 	var run := SaveManager.run_data
-	var choice := await choose(run.pool_types(), tr("UPGRADE_TITLE"), source)
+	var choice := await choose(run.pool_types(), tr("UPGRADE_TITLE"), source, effects)
 	if choice == NONE:
 		return false
 	run.upgrade_die(choice.x, choice.y, choice.z as Symbol.Type)
 	return true
 
 
-## True if some face of [type] can take an upgrade.
-static func can_upgrade(type: DieType) -> bool:
+## True if some face of [type] can take an upgrade (only adding [effects], if any are given).
+static func can_upgrade(type: DieType, effects: Array[int] = []) -> bool:
 	for i in type.faces.size():
-		if not type.upgrade_options(i).is_empty():
+		if not upgrade_choices(type, i, effects).is_empty():
 			return true
 	return false
 
 
-## Lets the player pick an upgrade for one of [types]. Returns Vector3i(index in [types], face index, Symbol.Type), or
-## [constant NONE] if it was left.
-func choose(types: Array[DieType], title: String, source: String) -> Vector3i:
+## Upgrades face [face] of [type] could take (DieType.upgrade_options), only [effects] if any are given.
+static func upgrade_choices(type: DieType, face: int, effects: Array[int] = []) -> Array[Symbol.Type]:
+	var result: Array[Symbol.Type] = []
+	for symbol in type.upgrade_options(face):
+		if effects.is_empty() or int(symbol) in effects:
+			result.append(symbol)
+	return result
+
+
+## Localised name of [symbol] as upgrade options show it ("Crit").
+static func symbol_name(symbol: Symbol.Type) -> String:
+	return TranslationServer.translate(HelpText.SYMBOL_NAMES[symbol]).strip_edges().trim_suffix("+").strip_edges()
+
+
+## Lets the player pick an upgrade for one of [types], adding only [effects] if any are given. Returns
+## Vector3i(index in [types], face index, Symbol.Type), or [constant NONE] if it was left.
+func choose(types: Array[DieType], title: String, source: String, effects: Array[int] = []) -> Vector3i:
 	_types = types
+	_effects = effects
 	_die = -1
 	_face = -1
 	_symbol = -1
@@ -91,7 +110,7 @@ func choose(types: Array[DieType], title: String, source: String) -> Vector3i:
 	_content.add_child(_grid)
 	for i in _grid.get_child_count():
 		var card: DieCard = _grid.get_child(i)
-		card.button.disabled = not can_upgrade(types[i])
+		card.button.disabled = not can_upgrade(types[i], effects)
 		card.button_pressed.connect(_choose_die.bind(i))
 
 	_details = VBoxContainer.new()
@@ -184,7 +203,7 @@ func _refresh_details() -> void:
 	for i in type.faces.size():
 		var face := type.faces[i]
 		var button := _face_button(face, i == _face)
-		button.disabled = type.upgrade_options(i).is_empty()
+		button.disabled = upgrade_choices(type, i, _effects).is_empty()
 		if button.disabled:
 			button.modulate.a = 0.4
 		button.pressed.connect(_choose_face.bind(i))
@@ -195,7 +214,7 @@ func _refresh_details() -> void:
 
 	var chosen := type.faces[_face]
 	var options := _row(12)
-	for symbol in type.upgrade_options(_face):
+	for symbol in upgrade_choices(type, _face, _effects):
 		var option := _button(_option_text(chosen, symbol), _choose_symbol.bind(symbol), 26)
 		_mark(option, symbol == _symbol)
 		options.add_child(option)
@@ -217,8 +236,7 @@ func _refresh_details() -> void:
 
 ## "+1 Attack" for more of a symbol the face has, "Add Crit" for a new effect.
 func _option_text(face: DieFace, symbol: Symbol.Type) -> String:
-	var symbol_name := tr(HelpText.SYMBOL_NAMES[symbol]).strip_edges().trim_suffix("+").strip_edges()
-	return tr("UPGRADE_OPTION_MORE" if face.has(symbol) else "UPGRADE_OPTION_ADD") % symbol_name
+	return tr("UPGRADE_OPTION_MORE" if face.has(symbol) else "UPGRADE_OPTION_ADD") % symbol_name(symbol)
 
 
 # ===========================================================================================================================================

@@ -14,7 +14,6 @@ signal state_changed(state: State)
 signal enemy_inspected(enemy: Enemy)
 signal _block_confirmed
 ## Redirect: the player picked the enemy the hit goes to
-signal _redirect_picked(enemy: Enemy)
 
 enum State { IDLE, ROLL, PLAN, RESOLVE, ENEMY_TURN, LEVEL_CLEAR, GAME_OVER }
 
@@ -119,9 +118,8 @@ var _boosts: Array[StringName] = []
 var _dashing: DashAbility
 ## Resolution: an enemy is striking back (retaliation or first strike), so a redirect can be offered
 var _striking_back: bool = false
-## Redirect: enemies the hit can be sent to while the player picks one, and the one picked
-var _redirect_targets: Array[Enemy] = []
-var _redirect_to: Enemy
+## Redirect: the enemies the hit is sent on to, and how much harder it lands
+var _redirect_to: Array[Enemy] = []
 var _redirect_multiplier: int = 1
 ## The player's fire came from a boss (counts against the no-boss-damage challenge)
 var _burn_from_boss: bool = false
@@ -798,7 +796,7 @@ func is_die_available(index: int) -> bool:
 
 
 func _process(_delta: float) -> void:
-	if not board or not (state == State.PLAN or _blocking or _redirect_targets.size() > 0):
+	if not board or not (state == State.PLAN or _blocking):
 		return
 	var mouse := board.get_viewport().get_mouse_position()
 	var die := dice_tray.get_die_at(mouse)
@@ -810,12 +808,6 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _redirect_targets.size() > 0:
-		if event.is_action_pressed("select"):
-			var target := board.get_piece(hovered_tile) as Enemy
-			if target and _redirect_targets.has(target):
-				_redirect_picked.emit(target)
-		return
 	if _blocking:
 		if event.is_action_pressed("select") and hovered_die != -1:
 			_click_block_die(hovered_die)
@@ -1257,7 +1249,7 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 	var log_index := _enemy_log.size()
 	_enemy_log.append(["", ""])
 	_dodged = false
-	_redirect_to = null
+	_redirect_to.clear()
 	# Standing firm: barely moved this turn, so every hit is blocked a little more before the dice are chosen
 	var steady := steady_bonus(_moved)
 	if steady > 0 and not ctx.miss and not ctx.negated and ctx.damage() > 0:
@@ -1267,7 +1259,7 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 	if not ctx.miss and ctx.damage() > 0:
 		var rolled := ctx.damage()
 		ctx.defence += await _choose_block(enemy, rolled, log_index, ctx.penetrate)
-		if _redirect_to:
+		if not _redirect_to.is_empty():
 			ctx.defence -= AttackContext.BLOCK_ALL
 			ctx.negated = true
 			ctx.notes.append(tr("NOTE_REDIRECTED"))
@@ -1290,10 +1282,11 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 		_apply_hit_effects(enemy, damage)
 	if arc:
 		arc.fade_out()
-	if _redirect_to:
-		var target := _redirect_to
-		_redirect_to = null
-		await _redirect_hit(target, ctx.raw() * _redirect_multiplier)
+	if not _redirect_to.is_empty():
+		var targets := _redirect_to.duplicate()
+		_redirect_to.clear()
+		for target in targets:
+			await _redirect_hit(target, ctx.raw() * _redirect_multiplier)
 	await get_tree().create_timer(Anim.t(0.35)).timeout
 
 
@@ -1350,8 +1343,11 @@ func _attack_log(enemy: Enemy, ctx: AttackContext) -> Array:
 		return [tr("LOG_MISSED_YOU") % name, ""]
 	var rolled := ctx.raw()
 	var line := (tr("LOG_CRIT_HIT_YOU") if ctx.crit else tr("LOG_HIT_YOU")) % [name, rolled]
-	if ctx.negated and _redirect_to:
-		return [line, tr("LOG_REDIRECTED_TO") % _redirect_to.data.display_name]
+	if ctx.negated and not _redirect_to.is_empty():
+		var names: PackedStringArray = []
+		for target in _redirect_to:
+			names.append(target.data.display_name)
+		return [line, tr("LOG_REDIRECTED_TO") % ", ".join(names)]
 	if ctx.negated:
 		return [line, tr("LOG_BLOCKED_BY") % " + ".join(ctx.notes)]
 	if _dodged:
@@ -2008,10 +2004,13 @@ func _choose_block(enemy: Enemy, damage: int, log_index: int, pierce: int = 0) -
 		_refresh_controls()
 		await block_prompt.hide_prompt()
 		if _block_with and _block_with.redirects():
-			var target := await _pick_redirect(enemy)
-			if target and _spend(_block_with):
-				_redirect_to = target
-				_redirect_multiplier = (_block_with as RedirectAbility).multiplier if _block_with is RedirectAbility else 1
+			var redirect := _block_with as RedirectAbility
+			var targets := redirect_targets()
+			targets.shuffle()
+			if not targets.is_empty() and _spend(_block_with):
+				for i in mini(redirect.targets, targets.size()):
+					_redirect_to.append(targets[i])
+				_redirect_multiplier = redirect.multiplier
 				player.popup(_block_with.display_name, Color(1.0, 0.85, 0.4))
 				_refresh()
 				return AttackContext.BLOCK_ALL
@@ -2025,41 +2024,21 @@ func _choose_block(enemy: Enemy, damage: int, log_index: int, pierce: int = 0) -
 	return dice_value(chosen)
 
 
-## Block actives ready to use against [enemy]'s hit, for the block prompt. A redirect is only offered against an enemy
-## striking back, with somewhere to send the hit.
-func _block_actives(enemy: Enemy) -> Array[Ability]:
+## Block actives ready to use against [_enemy]'s hit, for the block prompt. A redirect is only offered with an enemy
+## next to the player to send the hit to.
+func _block_actives(_enemy: Enemy) -> Array[Ability]:
 	_sync_uses()
 	return actives_of(Ability.Use.BLOCK).filter(func(a: Ability): return _uses.get(a.id, 0) > 0 \
-			and (not a.redirects() or (_striking_back and redirect_targets(enemy).size() > 0)))
+			and (not a.redirects() or redirect_targets().size() > 0))
 
 
-## Enemies [striker]'s hit can be redirected to: within as many tiles of the player as [striker] stands, in line of sight.
-func redirect_targets(striker: Enemy) -> Array[Enemy]:
-	var reach := Hex.distance(Hex.coords(player.tile_id), Hex.coords(striker.tile_id))
+## Enemies a redirected hit can be sent to: those next to the player.
+func redirect_targets() -> Array[Enemy]:
 	var targets: Array[Enemy] = []
 	for enemy in board.get_enemies():
-		if board.in_attack_range(player.tile_id, enemy.tile_id, reach):
+		if Hex.distance(Hex.coords(player.tile_id), Hex.coords(enemy.tile_id)) == 1:
 			targets.append(enemy)
 	return targets
-
-
-## Lets the player click the enemy [striker]'s hit goes to (or the only one there is). Returns it.
-func _pick_redirect(striker: Enemy) -> Enemy:
-	var targets := redirect_targets(striker)
-	if targets.size() <= 1:
-		return targets[0] if targets.size() == 1 else null
-	_redirect_targets = targets
-	_hint_note = ""
-	_refresh()
-	var ids: Array[int] = []
-	for target in targets:
-		ids.append(target.tile_id)
-	board.highlight(ids, HexTile.Highlight.TARGET)
-	var picked: Enemy = await _redirect_picked
-	_redirect_targets.clear()
-	board.clear_highlights()
-	_refresh()
-	return picked
 
 
 ## Fewest dice that cover [needed]: all of them if they can't, else the smallest single die that does,
@@ -2726,12 +2705,6 @@ func _refresh_board() -> void:
 	_draw_planned_paths(planning)
 	_refresh_intents(planning)
 	_refresh_enemies(planning)
-	if _redirect_targets.size() > 0:
-		var ids: Array[int] = []
-		for target in _redirect_targets:
-			ids.append(target.tile_id)
-		board.highlight(ids, HexTile.Highlight.TARGET)
-		board.select(hovered_tile)
 	if not planning:
 		return
 
@@ -3013,8 +2986,6 @@ func _first_planned() -> bool:
 
 
 func _hint() -> String:
-	if _redirect_targets.size() > 0:
-		return tr("HINT_CHOOSE_REDIRECT_TARGET")
 	if _blocking:
 		return tr("HINT_BLOCK_OR_TAKE_HIT") % [_blocking.data.display_name, _blocking_damage]
 	if _hint_note != "" and state == State.PLAN:

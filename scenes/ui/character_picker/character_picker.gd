@@ -433,6 +433,11 @@ func _card(character: CharacterData) -> Control:
 			var die := character.starting_die(i, progression)
 			if die:
 				box.add_child(_die_faces(die))
+		if not character.starting_effects.is_empty():
+			var effects: PackedStringArray = []
+			for effect in character.starting_effects:
+				effects.append(FaceUpgradeScreen.symbol_name(effect as Symbol.Type))
+			box.add_child(_wrapped(tr("CHARACTER_STARTING_EFFECTS") % ", ".join(effects), 17))
 		var upgrades := progression.permanent_upgrades_of(character.id).size()
 		if upgrades > 0:
 			box.add_child(_wrapped(tr("CHARACTER_PERMANENT_UPGRADES") % [upgrades, ProgressionData.MAX_PERMANENT_UPGRADES], 17))

@@ -5,14 +5,16 @@ extends Node3D
 ## are offered (ExitChoice); the tile (player and all) takes on the chosen level's look and is carried to its start.
 ## The run is saved as each level begins. A new run starts on the character select; death or clearing the final boss
 ## ends it with the run summary. Streaks and the odd die fall through the void behind the board (Backdrop).
-## A run starts with eight dice: two each of movement, defence and attack, and the character's own two (with their
-## permanent face upgrades). Rewards are mostly face upgrades (FaceUpgradeScreen): clearing a level (shops aside) may
-## award one before it folds away, and chests may hold one. Ready-made dice come from bosses, chests, challenge rooms
-## and shops; the pool is capped at RunData.max_dice, and a die found with a full pool is swapped in for another or
-## left (DieAward). Defeating a boss fully heals, clears statuses and always gives face upgrades; max health never
-## grows. Items (EquipmentAward) come only from chests, bosses and challenge rooms (EquipmentLoot); a challenge room
-## gives nothing else. Beating the final boss lets the player add a permanent face upgrade to one of the character's
-## starting dice (ProgressionData.permanent_upgrades).
+## A run starts with seven dice: two each of movement, defence and attack, and the character's own (with their permanent
+## face upgrades), then [member starting_upgrades] free face upgrades that may only add the character's own effects
+## (CharacterData.starting_effects). Rewards are mostly face upgrades (FaceUpgradeScreen): clearing a level (shops
+## aside) may award one before it folds away, and chests may hold one. Ready-made dice come from bosses, chests,
+## challenge rooms and shops; the pool is capped at RunData.max_dice, and a die found with a full pool is swapped in for
+## another or left (DieAward). Defeating a boss fully heals, clears statuses, raises the pool cap by
+## [member boss_max_dice] and always gives face upgrades and a die - 7 dice at the start, 10 for the final biome; max
+## health never grows. Items (EquipmentAward) come only from chests, bosses and challenge rooms (EquipmentLoot); a
+## challenge room gives nothing else. Beating the final boss lets the player add a permanent face upgrade to one of the
+## character's starting dice (ProgressionData.permanent_upgrades).
 ## Normal and boss levels have a turn goal (LevelData.target_turns, shown by the ChallengeBanner): clearing within it
 ## adds bonus gold and makes the level's chance reward certain (a face upgrade on normal levels, the item on boss levels).
 ## Shop levels have a shop and maybe a bank (Building pieces): clicking one once the level is clear opens its menu
@@ -41,8 +43,12 @@ const FRAME_HEADROOM: float = 1.8
 const DEBUG_NOT_PLANNING: String = "Only while planning a turn."
 const DEBUG_NOT_READY: String = "Only while planning a turn or once the level is clear."
 
-## Most dice the pool can hold (RunData.max_dice)
-@export var starting_max_dice: int = 10
+## Most dice the pool can hold at the start (RunData.max_dice)
+@export var starting_max_dice: int = 7
+## Free face upgrades at the start of a run, limited to the character's own effects (CharacterData.starting_effects)
+@export var starting_upgrades: int = 2
+## Pool cap added by each boss defeated (the final one aside - the run ends)
+@export var boss_max_dice: int = 1
 ## Chance of a face upgrade when a normal level is cleared
 @export_range(0.0, 1.0) var upgrade_chance: float = 0.65
 ## Chance a chest also holds a die
@@ -55,8 +61,6 @@ const DEBUG_NOT_READY: String = "Only while planning a turn or once the level is
 @export var boss_upgrades: int = 2
 ## Chance a challenge room's reward is an item (at the biome's rarity or higher) rather than a die
 @export_range(0.0, 1.0) var challenge_item_chance: float = 0.5
-## Chance a boss also drops a ready-made die (from the better rarity table)
-@export_range(0.0, 1.0) var boss_die_chance: float = 0.35
 ## Chance a boss also drops an item
 @export_range(0.0, 1.0) var boss_item_chance: float = 0.5
 ## Bonus gold for meeting a level's turn goal: this plus [member turn_goal_gold_per_difficulty] × the biome's difficulty
@@ -168,6 +172,7 @@ func _ready() -> void:
 			SceneManager.change_scene(MAIN_MENU_SCENE)
 			return
 		_start_run(character_id)
+		await _starting_upgrades()
 	if not SaveManager.has_run():
 		run.map = RunMap.generate()
 		run.path = [0]
@@ -185,6 +190,18 @@ func _start_run(character_id: StringName) -> void:
 	run.max_dice = starting_max_dice
 	run.max_health = character.max_hp
 	run.health = character.max_hp
+
+
+## The new run's free face upgrades, adding only the character's own effects.
+func _starting_upgrades() -> void:
+	var character: CharacterData = Database.get_content("characters", StringName(SaveManager.run_data.character_id))
+	if character.starting_effects.is_empty():
+		return
+	for i in starting_upgrades:
+		var source := tr("REWARD_STARTING")
+		if starting_upgrades > 1:
+			source = tr("UPGRADE_SOURCE_COUNT") % [source, i + 1, starting_upgrades]
+		await _upgrade.present(source, character.starting_effects)
 
 
 func _exit_tree() -> void:
@@ -585,7 +602,7 @@ func _turn_goal_tip(level: LevelData, biome: BiomeData) -> String:
 ## upgrades; items only come from bosses and challenges (and chests), ready-made dice from bosses and challenges (and
 ## chests and shops):
 ## - normal levels: [member upgrade_chance] of a face upgrade
-## - bosses: [member boss_upgrades] face upgrades, [member boss_die_chance] of a die from the better rarity table and
+## - bosses: [member boss_upgrades] face upgrades, a die from the better rarity table (the boss bonus has made room) and
 ##   [member boss_item_chance] of an item at the biome's rarity or higher. The boss bonus (_boss_bonus) comes first
 ## - a turn goal met (normal and boss levels): bonus gold first, then the face upgrade (normal) or item (boss) is certain
 ## - a challenge beaten within its turn limit: only an item at the biome's rarity or higher
@@ -622,10 +639,9 @@ func _level_award() -> void:
 			await _upgrades(1, tr("REWARD_TURN_GOAL" if goal_met else "REWARD_LEVEL_CLEAR"))
 		return
 	await _upgrades(boss_upgrades, tr("REWARD_BOSS"))
-	if rng.randf() < boss_die_chance:
-		var die := DiceLoot.roll(rng, difficulty, true)
-		if die:
-			await _award.present(die, tr("REWARD_BOSS"), run.max_dice)
+	var die := DiceLoot.roll(rng, difficulty, true)
+	if die:
+		await _award.present(die, tr("REWARD_BOSS"), run.max_dice)
 	if goal_met or rng.randf() < boss_item_chance:
 		var drop := EquipmentLoot.roll(rng, difficulty, true)
 		if drop:
@@ -833,9 +849,10 @@ func _on_turn_state_changed(state: TurnController.State) -> void:
 		await _leave_level()
 
 
-## Defeating a boss (the final one aside - the run ends): a full heal, statuses cleared.
+## Defeating a boss (the final one aside - the run ends): a full heal, statuses cleared and a bigger pool cap.
 func _boss_bonus() -> void:
 	var run := SaveManager.run_data
+	run.max_dice += boss_max_dice
 	run.health = run.max_health
 	player.poisoned = false
 	player.stunned = false
@@ -843,6 +860,9 @@ func _boss_bonus() -> void:
 	player.burn = 0
 	player.popup(tr("POPUP_LEVEL_UP"), Color(0.5, 1.0, 0.4))
 	await get_tree().create_timer(Anim.t(0.8)).timeout
+	if boss_max_dice > 0:
+		player.popup(tr("POPUP_MAX_DICE") % boss_max_dice, Color(1.0, 0.82, 0.35))
+		await get_tree().create_timer(Anim.t(0.8)).timeout
 
 
 ## Ends the run (stats into the progression, save cleared) and shows the summary over the board.

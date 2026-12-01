@@ -2,7 +2,8 @@ class_name CharacterData
 extends Resource
 
 ## A playable character: look, health, attack range, passive abilities and starting dice - two each of the
-## [constant SHARED_DICE] and two of its own. Any of them can gain permanent face upgrades (ProgressionData.permanent_upgrades).
+## [constant SHARED_DICE] and one of its own. Any of them can gain permanent face upgrades (ProgressionData.permanent_upgrades).
+## Each run also starts with free face upgrades (Run.starting_upgrades) that may only add [member starting_effects].
 
 @export var id: StringName
 ## Localised name. The key is CHARACTER_<ID>_NAME (localisation/strings.csv)
@@ -14,6 +15,8 @@ var display_name: String:
 @export var attack_range: int = 1
 @export var abilities: Array[Ability] = []
 @export var starting_dice: Array[StringName] = []
+## Effects (Symbol.Type) the run's free starting face upgrades can add, on any die
+@export var starting_effects: Array[int] = []
 ## The dice every character starts with; any other starting die is the character's own
 const SHARED_DICE: Array[StringName] = [&"movement", &"defence", &"attack"]
 ## Position on the character select screen (lowest first)

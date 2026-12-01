@@ -24,4 +24,4 @@ terrain_effects = Array[PackedScene]([ExtResource("fx_0"), ExtResource("fx_1"), 
 enemy_ids = Array[StringName]([&"brute", &"slinger", &"stalker", &"charger"])
 boss_id = &"overseer"
 boss_level = &"boss_badlands"
-enemy_count = Vector2i(7, 8)
+enemy_count = Vector2i(6, 7)

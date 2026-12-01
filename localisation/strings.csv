@@ -121,7 +121,6 @@ HINT_ARMED,"%s armed: choose attack dice, then a target.  Right-click to cancel.
 HINT_ARMED_NOTE,%s will be used on this attack.,
 HINT_ATTACK,Attack %d (range %d): click a highlighted enemy.  Click more attack dice to combine them.%s%s  Right-click to cancel.,Placeholders: %d %d %s %s
 HINT_BLOCK_OR_TAKE_HIT,%s hits you for %d.  Block with held defence dice or TAKE HIT.,Placeholders: %s %d
-HINT_CHOOSE_REDIRECT_TARGET,Click a highlighted enemy to send the hit to.,
 HINT_CLEAR_BANK,"Click the bank to use it, then LEAVE LEVEL to move on.  [M] map  [P] dice",
 HINT_CLEAR_SHOP,"Click the shop to use it, then LEAVE LEVEL to move on.  [M] map  [P] dice",
 HINT_CLEAR_SHOP_BANK,"Click the shop or the bank to use them, then LEAVE LEVEL to move on.  [M] map  [P] dice",
@@ -204,6 +203,7 @@ POPUP_IMMUNE,IMMUNE,
 POPUP_KILL,KILL,
 POPUP_KNOCKED_ASIDE,KNOCKED ASIDE,
 POPUP_LEVEL_UP,FULLY HEALED,
+POPUP_MAX_DICE,+%d DIE SLOT,"Boss defeated: the dice pool cap rises. Placeholders: %d"
 POPUP_MISS,MISS,
 POPUP_NEW_FORM,NEW FORM,
 POPUP_NO_EFFECT,No effect,
@@ -227,7 +227,7 @@ LOG_DODGED,Dodged,
 LOG_HITS_YOU,%s hits you for %d,Placeholders: %s %d
 LOG_HIT_YOU,%s hit you for %d,
 LOG_MISSED_YOU,%s missed you,Placeholders: %s
-LOG_REDIRECTED_TO,Redirected to %s,Placeholders: %s
+LOG_REDIRECTED_TO,Redirected to %s,Placeholders: %s list of enemy names
 NOTE_ALREADY_ATTACKED_NO_STRIKE,Already attacked: no %s,Placeholders: %s
 NOTE_AVALANCHE,avalanche,
 NOTE_CHARGE,charge,
@@ -409,6 +409,7 @@ REWARD_CHALLENGE,Challenge reward,
 REWARD_FOUND_IN_CHEST,Found in a chest,
 REWARD_LEVEL_CLEAR,Level clear reward,
 REWARD_TURN_GOAL,Turn goal reward,
+REWARD_STARTING,Starting upgrade,"Free face upgrade at the start of a run, limited to the character’s own effects"
 SHOP_BUY,BUY  ·  %d gold,Placeholders: %d
 SHOP_GOLD_TO_SPEND,%d gold to spend,Placeholders: %d
 SHOP_INFO,You only pay for what you keep: a full pool or slot lets you swap or leave it.,
@@ -446,7 +447,8 @@ Unlocked:",
 UNLOCK_DIE_DESIGN_REWARD,%s die design,Placeholders: %s
 UNLOCK_FOR_GOOD,"Unlocked for good: from now on it can turn up in rewards, chests and shops.",
 UNLOCK_TITLE,UNLOCKED!,
-CHARACTER_PICKER_INFO,"Every character starts with two Movement, two Defence and two Attack dice plus two dice of their own, shown on their card.",
+CHARACTER_PICKER_INFO,"Every character starts with two Movement, two Defence and two Attack dice plus a die of their own, shown on their card, and two free face upgrades that add the character’s own effects. Each boss defeated makes room for one more die, and gives one.",
+CHARACTER_STARTING_EFFECTS,Free starting upgrades: %s,"Effects the run’s free starting face upgrades can add. Placeholders: %s list of effect names"
 CHARACTER_PICKER_TITLE,CHOOSE YOUR CHARACTER,
 CHARACTER_RANGE,Range %d,Placeholders: %d
 CHARACTER_MELEE,Melee,
@@ -604,7 +606,7 @@ ABILITY_DEADEYE_DESC,"Passive: +1 damage against enemies 4 or more tiles away, a
 ABILITY_DEADEYE_NAME,Deadeye,
 ABILITY_IGNITE_DESC,When charged: an attack sets what it hits on fire - half the damage dealt again at the start of the next round.,
 ABILITY_IGNITE_NAME,Ignite,
-ABILITY_INNER_PEACE_DESC,Passive: heal 2 at the end of every round.,
+ABILITY_INNER_PEACE_DESC,Passive: heal 1 at the end of every round.,
 ABILITY_INNER_PEACE_NAME,Inner Peace,
 ABILITY_IRON_WALL_DESC,Passive: you always roll an extra defence die showing 2.,
 ABILITY_IRON_WALL_NAME,Iron Wall,
@@ -626,7 +628,7 @@ ABILITY_PURITY_DESC,"Once per level, as an action: remove poison and stun. Also 
 ABILITY_PURITY_NAME,Purity,
 ABILITY_QUICK_STRIKE_DESC,"Passive: you always strike first, even against enemies that strike first, and your first attack each turn is a crit.",
 ABILITY_QUICK_STRIKE_NAME,Quick Strike,
-ABILITY_REDIRECT_DESC,"When charged and an enemy strikes back: send its hit, tripled, to any enemy as close to you as the striker is.",
+ABILITY_REDIRECT_DESC,"When charged and you’re hit: send the hit, doubled, to up to 3 random enemies next to you instead.",
 ABILITY_REDIRECT_NAME,Redirect,
 ABILITY_RIFT_STEP_DESC,"When charged: teleport up to 6 tiles, dealing 6 damage to every enemy you pass over; your next attack this turn is a crit.",
 ABILITY_RIFT_STEP_NAME,Rift Step,

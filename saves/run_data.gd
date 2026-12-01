@@ -10,8 +10,8 @@ class_name RunData
 @export var upgrades_bought: int = 0
 @export var health: int = 6
 @export var max_health: int = 6
-## Most dice the pool can hold
-@export var max_dice: int = 10
+## Most dice the pool can hold; each boss but the last raises it (Run.boss_max_dice)
+@export var max_dice: int = 7
 @export var items: Array[String] = []
 ## Die type ids of the pool. Change it through [method add_die], [method replace_die] and [method remove_die], which keep
 ## [member die_upgrades] in step

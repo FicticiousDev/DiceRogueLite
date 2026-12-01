@@ -9,7 +9,7 @@
 [sub_resource type="Resource" id="Ability_passive"]
 script = ExtResource("4_regenerate_ability")
 id = &"inner_peace"
-amount = 2
+amount = 1
 always = true
 
 [sub_resource type="Resource" id="Ability_active"]
@@ -18,7 +18,8 @@ id = &"redirect"
 active = true
 charge_cost = 8
 use = 1
-multiplier = 3
+multiplier = 2
+targets = 3
 
 [resource]
 script = ExtResource("2_character")
@@ -26,6 +27,7 @@ id = &"monk"
 order = 3
 tint = Color(1, 0.85, 0.55, 1)
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
-starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"mantra", &"palm"])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"palm"])
+starting_effects = Array[int]([8, 12])
 starts_unlocked = false
 texture = ExtResource("tex")

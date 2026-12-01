@@ -26,47 +26,42 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f1_s0"), Sub
 
 [sub_resource type="Resource" id="Resource_cinder_f2_s0"]
 script = ExtResource("2_sym")
-count = 2
-
-[sub_resource type="Resource" id="Resource_cinder_f2_s1"]
-script = ExtResource("2_sym")
-symbol = 12
+symbol = 1
+count = 3
 
 [sub_resource type="Resource" id="Resource_cinder_f2"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f2_s0"), SubResource("Resource_cinder_f2_s1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f2_s0")])
 
 [sub_resource type="Resource" id="Resource_cinder_f3_s0"]
 script = ExtResource("2_sym")
-count = 2
-
-[sub_resource type="Resource" id="Resource_cinder_f3_s1"]
-script = ExtResource("2_sym")
-symbol = 3
+symbol = 5
 
 [sub_resource type="Resource" id="Resource_cinder_f3"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f3_s0"), SubResource("Resource_cinder_f3_s1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f3_s0")])
 
 [sub_resource type="Resource" id="Resource_cinder_f4_s0"]
 script = ExtResource("2_sym")
-
-[sub_resource type="Resource" id="Resource_cinder_f4_s1"]
-script = ExtResource("2_sym")
-symbol = 9
+symbol = 1
+count = 3
 
 [sub_resource type="Resource" id="Resource_cinder_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f4_s0"), SubResource("Resource_cinder_f4_s1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f4_s0")])
 
 [sub_resource type="Resource" id="Resource_cinder_f5_s0"]
 script = ExtResource("2_sym")
 symbol = 2
 count = 2
 
+[sub_resource type="Resource" id="Resource_cinder_f5_s1"]
+script = ExtResource("2_sym")
+symbol = 6
+
 [sub_resource type="Resource" id="Resource_cinder_f5"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f5_s0")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_cinder_f5_s0"), SubResource("Resource_cinder_f5_s1")])
 
 [resource]
 script = ExtResource("3_type")

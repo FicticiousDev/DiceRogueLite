@@ -25,5 +25,6 @@ tint = Color(1, 0.7, 1, 1)
 attack_range = 3
 max_hp = 7
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
-starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"arcana", &"phase"])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"arcana"])
+starting_effects = Array[int]([11, 8])
 texture = ExtResource("tex")
