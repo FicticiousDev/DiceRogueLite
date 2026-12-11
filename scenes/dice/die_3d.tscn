@@ -7,6 +7,7 @@ friction = 0.6
 bounce = 0.3
 
 [node name="Die3D" type="RigidBody3D"]
+mass = 1.6
 physics_material_override = SubResource("die_physics")
 gravity_scale = 2.5
 can_sleep = true

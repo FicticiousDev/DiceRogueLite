@@ -286,8 +286,9 @@ func _settle(rolled: Array[Die3D]) -> void:
 		nudges += 1
 		still_for = 0.0
 		for die: Die3D in tilted:
-			die.apply_central_impulse(Vector3(randf_range(-1, 1), 3.0, randf_range(-1, 1)) * _scale)
-			die.apply_torque_impulse(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 2.0 * _scale)
+			# Scaled by mass so heavy finishes get the same nudge
+			die.apply_central_impulse(Vector3(randf_range(-1, 1), 3.0, randf_range(-1, 1)) * _scale * die.mass)
+			die.apply_torque_impulse(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 2.0 * _scale * die.mass)
 	for die in rolled:
 		die.freeze = true
 		if not die.is_flat():
