@@ -24,6 +24,8 @@ var _rarity: int = -1
 @export var starts_unlocked: bool = true
 ## Face upgrades applied to this copy ([method with_upgrades]); 0 for the type itself
 var upgrades: int = 0
+## Name without the upgrade count, so upgrading a copy again counts on from it
+var _base_name: String = ""
 
 
 ## The faces' power added up: about 10 for a plain die (attack 1, 1, 1, 2, 2, 3).
@@ -53,7 +55,7 @@ func upgrade_options(face_index: int) -> Array[Symbol.Type]:
 
 
 ## A copy with [param applied] face upgrades (Vector2i: face index, Symbol.Type added - see DieFace.upgraded), named
-## with how many it has. The type itself if there are none.
+## with how many it has (counting any this copy already has). The type itself if there are none.
 func with_upgrades(applied: Array) -> DieType:
 	if applied.is_empty():
 		return self
@@ -64,8 +66,10 @@ func with_upgrades(applied: Array) -> DieType:
 	for face in faces:
 		type.faces.append(face.copy())
 	for upgrade: Vector2i in applied:
-		if upgrade.x >= 0 and upgrade.x < type.faces.size():
+		# Skips upgrades the face can no longer take (saved before the die's faces changed)
+		if upgrade.x >= 0 and upgrade.x < type.faces.size() and upgrade.y in type.upgrade_options(upgrade.x):
 			type.faces[upgrade.x] = type.faces[upgrade.x].upgraded(upgrade.y as Symbol.Type)
-	type.upgrades = applied.size()
-	type.display_name = tr("DIE_UPGRADED_NAME") % [display_name, applied.size()]
+	type.upgrades = upgrades + applied.size()
+	type._base_name = _base_name if _base_name != "" else display_name
+	type.display_name = tr("DIE_UPGRADED_NAME") % [type._base_name, type.upgrades]
 	return type

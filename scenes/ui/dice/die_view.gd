@@ -103,6 +103,16 @@ func set_look(new_design: DieDesign, new_finish: DieFinish, new_trim: DieFinish)
 	design = new_design
 	finish = new_finish
 	trim_finish = new_trim
+	_rebuild()
+
+
+## Shows [param type] instead (e.g. after a face upgrade), keeping the die's turn.
+func set_type(type: DieType) -> void:
+	die_type = type
+	_rebuild()
+
+
+func _rebuild() -> void:
 	if not die:
 		return
 	var turn := die.basis

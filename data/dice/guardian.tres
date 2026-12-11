@@ -43,7 +43,7 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_guardian_f3_s0")])
 
 [sub_resource type="Resource" id="Resource_guardian_f4_s0"]
 script = ExtResource("2_sym")
-count = 2
+symbol = 14
 
 [sub_resource type="Resource" id="Resource_guardian_f4"]
 script = ExtResource("1_face")

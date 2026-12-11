@@ -9,6 +9,9 @@ BTN_BACK,BACK,
 BTN_CLOSE,CLOSE,
 BTN_COLLECT,COLLECT  (%d / %d),Placeholders: %d %d
 BTN_CONTINUE,CONTINUE,
+BTN_COMPLETE,COMPLETE,
+BTN_RESET,RESET,
+BTN_UNDO,UNDO,
 BTN_DONE,DONE,
 BTN_ENEMIES_FIRST,ENEMIES GO FIRST,
 BTN_EQUIP,EQUIP,
@@ -21,6 +24,7 @@ BTN_PLAY,PLAY,
 BTN_REPLACE,REPLACE,
 BTN_REPLACE_PAIR,REPLACE  %s → %s,Placeholders: %s %s
 BTN_REROLL,RE-ROLL,
+BTN_REROLL_VALUE,RE-ROLL  (%d),Re-roll prompt button once dice are picked. Placeholders: %d dice picked
 BTN_SWAP,SWAP,
 BTN_SWAP_PAIR,SWAP  %s → %s,Placeholders: %s %s
 BTN_PLAY_TURN,PLAY TURN,
@@ -139,7 +143,7 @@ HINT_MOVE_CHARGE_LOST,Move %d: charge lost by combining with movement dice witho
 HINT_PLAN,"Click dice to plan moves and attacks, then PLAY TURN.  Defence dice are kept to block hits.",
 HINT_PLAN_OR_ENEMIES_FIRST,"Click dice to plan moves and attacks, then PLAY TURN, or let the enemies go first.  Defence dice are kept to block hits.",
 HINT_RANGE_LOST_NOTE,Range lost by combining with dice without it.,
-HINT_REROLL,"Re-roll: click the dice to roll again (%d picked), then press RE-ROLL.  The rest are banked: they can't be re-rolled again this turn.  Right-click to cancel.",Placeholders: %d dice picked
+HINT_REROLL,"Re-roll: click the dice to roll again (%d picked), then press RE-ROLL - or CONTINUE to keep them all.  Every die you keep is banked: it can't be re-rolled again this turn.",Placeholders: %d dice picked
 HINT_REROLL_BANKED,That die is banked: it was kept back from an earlier re-roll this turn.,
 HINT_REROLL_USED,Only unused dice can be re-rolled.,
 HINT_RESOLVING,Resolving your actions...,
@@ -193,6 +197,7 @@ POPUP_CRIT_DAMAGE,CRIT -%d,Placeholders: %d
 POPUP_CURED,CURED,
 POPUP_DEFENCE_BROKEN,DEFENCE BROKEN,
 POPUP_DODGED,DODGED,
+POPUP_RIPOSTE,RIPOSTE,
 POPUP_FIRE_RESISTED,FIRE RESISTED,
 POPUP_FLAME_BURST,FLAME BURST,
 POPUP_FREEZE_RESISTED,FREEZE RESISTED,
@@ -238,6 +243,7 @@ NOTE_THROW,thrown,
 NOTE_BLAST,blast,Source of a hit from a bomber's explosion
 NOTE_MOMENTUM,Momentum +%d,Attack bonus for moving first. Placeholders: %d
 NOTE_STEADY,Standing firm +%d,Extra block while the player has barely moved this turn. Placeholders: %d
+NOTE_RIPOSTE,riposte %d,Turn plan note: damage returned to the attacker by a riposte block. Placeholders: %d
 NOTE_EXPLODES,Explodes: %d to everything next to it,Turn plan note when an attack kills a bomber with its fuse lit. Placeholders: %d
 NOTE_BLOCKED_BY_SUFFIX,", blocked by %s",
 NOTE_BOSS_RESISTS_INSTA_KILL,Boss resists insta-kill,
@@ -290,6 +296,10 @@ BLOCK_INSTRUCTIONS,Click held defence dice in the row to block with them.,
 BLOCK_TAKE_HIT,TAKE HIT,
 BLOCK_TITLE,%s ATTACKS!,Placeholders: %s
 BLOCK_ABILITY_HINT,Or use %s - press its highlighted button.,Placeholders: %s (ability names separated by commas)
+REROLL_TITLE,RE-ROLL?,Re-roll prompt shown after the dice are rolled
+REROLL_INSTRUCTIONS,Click the dice you want to roll again. Every die you keep is banked and can't be re-rolled again this turn.,
+REROLL_LEFT_ONE,1 re-roll left this turn.,
+REROLL_LEFT_MANY,%d re-rolls left this turn.,Placeholders: %d
 BANNER_CHALLENGE,CHALLENGE,
 BANNER_CLEARED_ON_TURN,Cleared on turn %d of %d,Placeholders: %d %d
 BANNER_COMPLETE,CHALLENGE COMPLETE,
@@ -336,9 +346,11 @@ HELP_STUN_IMMUNE,Immune to stun.,
 HELP_SYMBOL_ATTACK,"Attack %d: deals %d damage, less the target's defence. Combine attack dice for one bigger hit.",
 HELP_SYMBOL_BUFF,Buff: +1 to every other rolled %s die this turn (no die goes above %d). Used automatically.,
 HELP_SYMBOL_CHARGE,"Charge: rush in a straight line, ignoring terrain and passing through enemies. Each enemy passed takes %d damage, is knocked aside and dragged along (pinned: +%d). Lost if combined with movement dice without charge.","Placeholders: %d damage, %d pin bonus"
+HELP_SYMBOL_HEAL,Heal %d: restores %d health once the re-roll is done (or cures poison instead). Used automatically.,Placeholders: %d %d (both the heal amount)
 HELP_SYMBOL_CRIT,Critical: doubles the highest die in the attack – this one or another die combined with it.,
 HELP_SYMBOL_DEFENCE,Defence %d: blocks %d damage from a hit. Kept all turn and spent when you're hit.,
 HELP_SYMBOL_DODGE,Dodge: avoids one whole hit. Kept all turn and spent when you're hit.,
+HELP_SYMBOL_RIPOSTE,"Riposte: when this die blocks a hit, the attacker takes half the damage blocked (rounded up).",
 HELP_SYMBOL_INSTA_KILL,Insta-kill: kills any normal enemy outright. A boss takes %d damage with a crit instead.,
 HELP_SYMBOL_KNOCKBACK,"Knockback: pushes the target 1 tile straight away from you after the hit. With no room behind it, it's pinned instead: +%d damage.",Placeholders: %d
 HELP_SYMBOL_MOVE,Move %d: move up to %d tiles; difficult terrain costs more. Combine move dice to go further.,
@@ -353,12 +365,14 @@ SYMBOL_CHARGE,Charge,
 SYMBOL_CRIT,Crit,
 SYMBOL_DEFENCE,Defence,
 SYMBOL_DODGE,Dodge,
+SYMBOL_HEAL,Heal,
 SYMBOL_INSTA_KILL,Insta-kill,
 SYMBOL_KNOCKBACK,Knockback,
 SYMBOL_MOVE,Move,
 SYMBOL_PIERCE,Pierce,
 SYMBOL_POISON,Poison,
 SYMBOL_RANGE,Range +,
+SYMBOL_RIPOSTE,Riposte,
 SYMBOL_STUN,Stun,
 SYMBOL_TELEPORT,Teleport,
 BUFF_TARGET_ATTACK,attack,
@@ -374,10 +388,10 @@ DICE_POOL_TITLE,YOUR DICE  %d / %d,Placeholders: %d %d
 DICE_SWAP_OUT,SWAP OUT,
 DIE_UPGRADED_NAME,%s +%d,"A die with face upgrades. Placeholders: %s die name, %d upgrades"
 UPGRADE_TITLE,FACE UPGRADE,
-UPGRADE_PICK_DIE,Choose a die to upgrade,
-UPGRADE_CHOOSE,CHOOSE,
-UPGRADE_HINT,"An upgrade adds one symbol to a face: one more of its number, or a new effect. A face holds up to %d symbols.",Placeholders: %d
-UPGRADE_PICK_FACE,"Choose a face, then what to add",
+UPGRADE_INSTRUCTIONS,"Choose a face to add one to its number – choose it again to add more, or swap a pick for an effect. A face holds up to %d symbols.",Placeholders: %d most symbols on a face
+UPGRADE_INSTRUCTIONS_EFFECTS,"Choose a face to add one to its number – choose it again to add more, or swap a pick for one of these: %s. A face holds up to %d symbols.","Free starting upgrades, which only offer the character’s own effects. Placeholders: %s list of effect names, %d most symbols on a face"
+UPGRADE_REMAINING,Upgrades left: %d / %d,"Placeholders: %d left, %d available"
+UPGRADE_POPUP_TITLE,Add to this face,Popup over a face just picked: what the pick adds
 UPGRADE_OPTION_MORE,+1 %s,Upgrade option: one more of a symbol the face has. Placeholders: %s symbol name
 UPGRADE_OPTION_ADD,Add %s,Upgrade option: a new effect. Placeholders: %s symbol name
 UPGRADE_RARITY_UP,%s → %s,The die’s rarity before and after. Placeholders: %s %s
@@ -765,10 +779,6 @@ CHALLENGE_UNLOCK_TANK_DESC,"Defeat a boss with only 1 health left, after sacrifi
 CHALLENGE_UNLOCK_VOID_DANCER_DESC,Win a run.,
 TIP_ENEMIES_FIRST,Enemies move and attack now. Those that attack can't retaliate on your turn.,
 TIP_ENEMIES_FIRST_UNAVAILABLE,"Only at the start of your turn, before you plan anything, and once per round.",
-TIP_REROLL,"Roll some of your dice again. Press, click the dice to re-roll, then press again. Every die you keep is banked and can't be re-rolled again this turn.",
-TIP_REROLL_PICKING,Picking: click dice to add or remove them. Press again to roll them (with none picked: stop).,
-TIP_REROLL_UNAVAILABLE,"Only while planning, with a re-roll left and unused dice that aren't banked.",
-TIP_REROLL_LEFT,%d LEFT,Re-roll button tooltip status. Placeholders: %d re-rolls left this turn
 TIP_ABILITY_TITLE,%s  ·  %s,"Placeholders: %s ability name, %s status (READY / CHARGE 2/6 / 1/2)"
 TIP_ABILITY_CHARGE,"Needs %d charge. Every turn adds 1, plus 1 for each symbol left unused on your dice.","Placeholders: %d charge needed"
 TIP_ABILITY_USE_ATTACK,Press to arm it while planning: it applies to the next attack you plan. Press again to disarm.,

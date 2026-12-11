@@ -48,15 +48,11 @@ symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f3_s0")])
 
 [sub_resource type="Resource" id="Resource_rift_f4_s0"]
 script = ExtResource("2_sym")
-count = 2
-
-[sub_resource type="Resource" id="Resource_rift_f4_s1"]
-script = ExtResource("2_sym")
-symbol = 12
+symbol = 14
 
 [sub_resource type="Resource" id="Resource_rift_f4"]
 script = ExtResource("1_face")
-symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f4_s0"), SubResource("Resource_rift_f4_s1")])
+symbols = Array[ExtResource("2_sym")]([SubResource("Resource_rift_f4_s0")])
 
 [sub_resource type="Resource" id="Resource_rift_f5_s0"]
 script = ExtResource("2_sym")

@@ -48,6 +48,10 @@ static func symbol(type: Symbol.Type, count: int, face: DieFace) -> String:
 			return TranslationServer.translate("HELP_SYMBOL_KNOCKBACK") % TurnController.PIN_BONUS
 		Symbol.Type.CHARGE:
 			return TranslationServer.translate("HELP_SYMBOL_CHARGE") % [TurnController.CHARGE_DAMAGE, TurnController.PIN_BONUS]
+		Symbol.Type.HEAL:
+			return TranslationServer.translate("HELP_SYMBOL_HEAL") % [count, count]
+		Symbol.Type.RIPOSTE:
+			return TranslationServer.translate("HELP_SYMBOL_RIPOSTE")
 	return ""
 
 
@@ -57,7 +61,7 @@ const SYMBOL_NAMES: Dictionary[Symbol.Type, String] = {
 	Symbol.Type.INSTA_KILL: "SYMBOL_INSTA_KILL", Symbol.Type.DODGE: "SYMBOL_DODGE", Symbol.Type.TELEPORT: "SYMBOL_TELEPORT",
 	Symbol.Type.BUFF: "SYMBOL_BUFF", Symbol.Type.STUN: "SYMBOL_STUN", Symbol.Type.POISON: "SYMBOL_POISON", Symbol.Type.PENETRATE: "SYMBOL_PIERCE",
 	Symbol.Type.RANGE: "SYMBOL_RANGE", Symbol.Type.KNOCKBACK: "SYMBOL_KNOCKBACK",
-	Symbol.Type.CHARGE: "SYMBOL_CHARGE",
+	Symbol.Type.CHARGE: "SYMBOL_CHARGE", Symbol.Type.HEAL: "SYMBOL_HEAL", Symbol.Type.RIPOSTE: "SYMBOL_RIPOSTE",
 }
 
 ## Lower-case names of what a buff face boosts (localisation keys)
@@ -75,7 +79,7 @@ static func face_summary(face: DieFace) -> String:
 	var parts: PackedStringArray = []
 	for face_symbol in face.symbols:
 		var name: String = TranslationServer.translate(SYMBOL_NAMES[face_symbol.symbol])
-		if face_symbol.symbol in [Symbol.Type.ATTACK, Symbol.Type.DEFENCE, Symbol.Type.MOVE, Symbol.Type.PENETRATE]:
+		if face_symbol.symbol in DieFace.COUNTED or face_symbol.symbol == Symbol.Type.PENETRATE:
 			name += " %d" % face_symbol.count
 		elif face_symbol.symbol == Symbol.Type.RANGE:
 			name += str(face_symbol.count)

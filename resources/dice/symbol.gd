@@ -4,7 +4,7 @@ extends RefCounted
 ## Die face symbols. Icons are soft-edged height masks (white = symbol) carved into the face.
 
 # New types go at the end: saved faces store the numbers
-enum Type { ATTACK, DEFENCE, MOVE, CRIT, INSTA_KILL, DODGE, TELEPORT, BUFF, STUN, POISON, PENETRATE, RANGE, KNOCKBACK, CHARGE }
+enum Type { ATTACK, DEFENCE, MOVE, CRIT, INSTA_KILL, DODGE, TELEPORT, BUFF, STUN, POISON, PENETRATE, RANGE, KNOCKBACK, CHARGE, HEAL, RIPOSTE }
 
 ## Shown once with their count as a number, rather than repeated
 const NUMBERED: Array[Type] = [Type.PENETRATE, Type.RANGE]
@@ -24,6 +24,8 @@ const ICONS: Dictionary[Type, Texture2D] = {
 	Type.RANGE: preload("res://assets/dice/symbols/range.png"),
 	Type.KNOCKBACK: preload("res://assets/dice/symbols/knockback.png"),
 	Type.CHARGE: preload("res://assets/dice/symbols/charge.png"),
+	Type.HEAL: preload("res://assets/dice/symbols/heal.png"),
+	Type.RIPOSTE: preload("res://assets/dice/symbols/riposte.png"),
 }
 
 ## Ink colour inside the carving, so results read at a glance
@@ -42,4 +44,6 @@ const INK: Dictionary[Type, Color] = {
 	Type.RANGE: Color(0.55, 0.35, 0.15),
 	Type.KNOCKBACK: Color(0.62, 0.3, 0.2),
 	Type.CHARGE: Color(0.8, 0.4, 0.15),
+	Type.HEAL: Color(0.15, 0.7, 0.25),
+	Type.RIPOSTE: Color(0.35, 0.3, 0.8),
 }

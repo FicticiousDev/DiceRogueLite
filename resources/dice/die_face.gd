@@ -4,14 +4,16 @@ extends Resource
 ## One face of a die. Every face holds a single action:
 ## - attack: 1-6 ATTACK, optionally with modifiers: CRIT, STUN, POISON, KNOCKBACK, PENETRATE n, RANGE n (n shown as a
 ##   number)
-## - defence: 1-6 DEFENCE, or a DODGE (avoids a whole hit)
+## - defence: 1-6 DEFENCE, optionally with a RIPOSTE (the attacker takes half the damage blocked), or a DODGE (avoids a
+##   whole hit)
 ## - move: 1-6 MOVE, optionally with a TELEPORT or a CHARGE
 ## - insta-kill: a single INSTA_KILL
+## - heal: 1-6 HEAL, applied automatically once the turn's re-roll is over (TurnController._apply_heals)
 ## - buff: a single BUFF plus [buff_target]; once in the row it adds 1 to every rolled face of that category
 ## - blank: no symbols, does nothing (only the shared starting dice have one). A face upgrade fills it with one of its
 ##   die's main symbol (DieType.blank_fill)
-## Face upgrades (RunData.die_upgrades, ProgressionData.permanent_upgrades) add one symbol at a time to an attack, defence
-## or move face: one more of its main symbol, or an effect from [constant UPGRADE_EFFECTS], up to [constant MAX_SYMBOLS].
+## Face upgrades (RunData.die_upgrades, ProgressionData.permanent_upgrades) add one symbol at a time to an attack, defence,
+## move or heal face: one more of its main symbol, or an effect from [constant UPGRADE_EFFECTS], up to [constant MAX_SYMBOLS].
 
 ## Row grouping and action type, in display order
 enum Category { ATTACK, DEFENCE, MOVE, OTHER }
@@ -22,6 +24,7 @@ const MAX_SYMBOLS: int = 6
 const UPGRADE_EFFECTS: Dictionary[Category, Array] = {
 	Category.ATTACK: [Symbol.Type.CRIT, Symbol.Type.STUN, Symbol.Type.POISON, Symbol.Type.KNOCKBACK, Symbol.Type.PENETRATE,
 		Symbol.Type.RANGE],
+	Category.DEFENCE: [Symbol.Type.RIPOSTE],
 	Category.MOVE: [Symbol.Type.TELEPORT, Symbol.Type.CHARGE],
 }
 const STACKING: Array[Symbol.Type] = [Symbol.Type.PENETRATE, Symbol.Type.RANGE]
@@ -30,8 +33,10 @@ const POWER: Dictionary[Symbol.Type, float] = {
 	Symbol.Type.ATTACK: 1.0, Symbol.Type.DEFENCE: 1.0, Symbol.Type.MOVE: 0.75, Symbol.Type.CRIT: 2.0,
 	Symbol.Type.INSTA_KILL: 6.0, Symbol.Type.DODGE: 3.0, Symbol.Type.TELEPORT: 1.0, Symbol.Type.BUFF: 3.0,
 	Symbol.Type.STUN: 2.0, Symbol.Type.POISON: 1.5, Symbol.Type.PENETRATE: 1.0, Symbol.Type.RANGE: 1.0,
-	Symbol.Type.KNOCKBACK: 1.5, Symbol.Type.CHARGE: 1.5,
+	Symbol.Type.KNOCKBACK: 1.5, Symbol.Type.CHARGE: 1.5, Symbol.Type.HEAL: 1.5, Symbol.Type.RIPOSTE: 1.5,
 }
+## Main symbols with a count: the number that buffs and face upgrades raise
+const COUNTED: Array[Symbol.Type] = [Symbol.Type.ATTACK, Symbol.Type.DEFENCE, Symbol.Type.MOVE, Symbol.Type.HEAL]
 
 @export var symbols: Array[FaceSymbol] = []
 ## What a BUFF face buffs (ATTACK, DEFENCE or MOVE). Ignored on other faces.
@@ -59,6 +64,10 @@ func is_buff() -> bool:
 	return has(Symbol.Type.BUFF)
 
 
+func is_heal() -> bool:
+	return has(Symbol.Type.HEAL)
+
+
 func category() -> Category:
 	if is_buff():
 		return Category.OTHER
@@ -71,22 +80,22 @@ func category() -> Category:
 	return Category.OTHER
 
 
-## The counted symbol: ATTACK, DEFENCE or MOVE for numeric faces, otherwise the face's single symbol.
+## The counted symbol: ATTACK, DEFENCE, MOVE or HEAL for numeric faces, otherwise the face's single symbol.
 func main_symbol() -> Symbol.Type:
-	for type in [Symbol.Type.ATTACK, Symbol.Type.DEFENCE, Symbol.Type.MOVE]:
+	for type in COUNTED:
 		if has(type):
 			return type
 	return symbols[0].symbol if symbols.size() > 0 else Symbol.Type.ATTACK
 
 
-## Number of main symbols (sword/shield/move count).
+## Number of main symbols (sword/shield/move/heal count).
 func value() -> int:
 	return count(main_symbol())
 
 
-## True if the face has a sword/shield/move count that buffs can add to.
+## True if the face has a sword/shield/move/heal count that face upgrades (and, but for heals, buffs) can add to.
 func is_numeric() -> bool:
-	return main_symbol() in [Symbol.Type.ATTACK, Symbol.Type.DEFENCE, Symbol.Type.MOVE] and value() > 0
+	return main_symbol() in COUNTED and value() > 0
 
 
 ## Category a BUFF face buffs.

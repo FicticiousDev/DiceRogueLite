@@ -45,7 +45,8 @@ const DEBUG_NOT_READY: String = "Only while planning a turn or once the level is
 
 ## Most dice the pool can hold at the start (RunData.max_dice)
 @export var starting_max_dice: int = 7
-## Free face upgrades at the start of a run, limited to the character's own effects (CharacterData.starting_effects)
+## Free face upgrades at the start of a run: one more of a face's number, or one of the character's own effects
+## (CharacterData.starting_effects)
 @export var starting_upgrades: int = 2
 ## Pool cap added by each boss defeated (the final one aside - the run ends)
 @export var boss_max_dice: int = 1
@@ -192,16 +193,12 @@ func _start_run(character_id: StringName) -> void:
 	run.health = character.max_hp
 
 
-## The new run's free face upgrades, adding only the character's own effects.
+## The new run's free face upgrades, offering only the character's own effects.
 func _starting_upgrades() -> void:
 	var character: CharacterData = Database.get_content("characters", StringName(SaveManager.run_data.character_id))
 	if character.starting_effects.is_empty():
 		return
-	for i in starting_upgrades:
-		var source := tr("REWARD_STARTING")
-		if starting_upgrades > 1:
-			source = tr("UPGRADE_SOURCE_COUNT") % [source, i + 1, starting_upgrades]
-		await _upgrade.present(source, character.starting_effects)
+	await _upgrade.present(tr("REWARD_STARTING"), starting_upgrades, character.starting_effects)
 
 
 func _exit_tree() -> void:
@@ -648,10 +645,9 @@ func _level_award() -> void:
 			await _item_award.present(drop, tr("REWARD_BOSS"))
 
 
-## [count] face upgrades in a row from [source] (numbered when there are several).
+## [count] face upgrades from [source], spent together on one screen.
 func _upgrades(count: int, source: String) -> void:
-	for i in count:
-		await _upgrade.present(source if count == 1 else tr("UPGRADE_SOURCE_COUNT") % [source, i + 1, count])
+	await _upgrade.present(source, count)
 
 
 ## Beating the final boss: the player adds a permanent face upgrade to one of the character's starting dice, while it has
@@ -666,10 +662,11 @@ func _permanent_upgrade() -> void:
 		types.append(character.starting_die(i, progression))
 	var source := tr("UPGRADE_PERMANENT_SOURCE") % [character.display_name,
 		progression.permanent_upgrades_of(character.id).size() + 1, ProgressionData.MAX_PERMANENT_UPGRADES]
-	var choice := await _upgrade.choose(types, tr("UPGRADE_PERMANENT_TITLE"), source)
-	if choice == FaceUpgradeScreen.NONE:
+	var picks := await _upgrade.choose(types, tr("UPGRADE_PERMANENT_TITLE"), source)
+	if picks.is_empty():
 		return
-	progression.add_permanent_upgrade(character.id, choice.x, choice.y, choice.z as Symbol.Type)
+	for choice in picks:
+		progression.add_permanent_upgrade(character.id, choice.x, choice.y, choice.z as Symbol.Type)
 	SaveManager.save_data()
 
 
@@ -989,8 +986,9 @@ func _on_debug_command(command: String, args: PackedStringArray) -> String:
 		"faceUpgrade":
 			if not _can_debug(true):
 				return _debug_error(DEBUG_NOT_READY)
-			_debug_face_upgrade()
-			return "Choose a face upgrade."
+			var count := maxi(args[0].to_int(), 1) if args.size() > 0 and args[0].is_valid_int() else 1
+			_debug_face_upgrade(count)
+			return "Spend %d face upgrade(s)." % count
 		"reroll":
 			if not _can_debug():
 				return _debug_error(DEBUG_NOT_PLANNING)
@@ -1155,9 +1153,9 @@ static func _debug_count(args: PackedStringArray) -> int:
 	return maxi(args[1].to_int(), 0) if args[1].is_valid_int() else 0
 
 
-## Opens a face upgrade for the pool; re-rolls after if planning, so it shows at once.
-func _debug_face_upgrade() -> void:
-	if await _upgrade.present("Debug") and _can_debug():
+## Opens [count] face upgrades for the pool; re-rolls after if planning, so they show at once.
+func _debug_face_upgrade(count: int) -> void:
+	if await _upgrade.present("Debug", count) and _can_debug():
 		turn.debug_pool.clear()
 		turn.start_turn(false)
 

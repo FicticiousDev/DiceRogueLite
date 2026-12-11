@@ -5,9 +5,9 @@ extends Node
 ## the enemy turn (enemies move and attack). Defence dice aren't planned: they're held for the whole turn and the
 ## player spends them whenever they're hit (retaliation, first strikes, enemy attacks). Planning works on a
 ## TurnState simulated from the start of the turn through the planned actions, rebuilt whenever the plan
-## changes; actions that become invalid are dropped. While planning, the player can re-roll some of the dice (Yahtzee
-## style, [method _reroll]) and sees what each enemy is forecast to do once the plan has played out
-## ([method forecast_enemy_turn]).
+## changes; actions that become invalid are dropped. Before planning, the re-roll prompt lets the player roll some of the
+## dice again (Yahtzee style, [method _reroll]); heal dice heal once it's over. While planning, the player sees what each
+## enemy is forecast to do once the plan has played out ([method forecast_enemy_turn]).
 
 signal state_changed(state: State)
 ## The player clicked an enemy while no dice were selected
@@ -50,6 +50,8 @@ const MOVEMENT_BONUS_COLOR: Color = Color(0.55, 0.9, 1.0)
 const HAZARD_COLOR: Color = Color(1.0, 0.45, 0.3)
 ## Re-rolls every turn starts with; abilities can add more ([method Ability.extra_rerolls])
 const REROLLS_PER_TURN: int = 1
+const REROLL_PROMPT: PackedScene = preload("res://scenes/ui/reroll_prompt/reroll_prompt.tscn")
+const RIPOSTE_COLOR: Color = Color(0.65, 0.6, 1.0)
 ## Enemy intents: paths, ghosts, arcs and damage labels
 const INTENT_COLOR: Color = Color(1.0, 0.6, 0.2)
 const INTENT_GHOST_TINT: Color = Color(1.0, 0.75, 0.6)
@@ -141,8 +143,12 @@ var _block_selected: Array[int] = []
 var _enemy_log: Array[Array] = []
 ## Shown in place of the usual hint until the plan next changes
 var _hint_note: String = ""
-## The last block used a dodge face
+## The last block used a dodge face, or a riposte face
 var _dodged: bool = false
+var _riposte: bool = false
+## Enemies hurt by a riposte, with their health and shield (x, y) before it: they react (or die) once they've finished
+## acting ([method _settle_ripostes])
+var _riposted: Dictionary[Enemy, Vector2i] = {}
 ## Enemies that attacked in a turn taken before the player's this round: they don't retaliate
 var _attacked_first: Array[Enemy] = []
 ## True once the enemies have taken this round's turn before the player's, so there isn't another after it
@@ -160,7 +166,7 @@ var _path_dots: Node3D
 var _rerolls_left: int = 0
 ## Pool indices kept back from a re-roll: they can't be re-rolled again this turn
 var _banked: Array[int] = []
-## Re-roll: picking the dice to roll again, and the ones picked
+## Re-roll prompt (start of the turn, before planning): picking the dice to roll again, and the ones picked
 var _rerolling: bool = false
 var _reroll_selected: Array[int] = []
 var _reroll_prompt: RerollPrompt
@@ -199,7 +205,7 @@ func setup(run_board: Board, run_player: Player, tray: DiceTray, list: ActionLis
 		_order_prompt = TurnOrderPrompt.new()
 		add_child(_order_prompt)
 		_order_prompt.pressed.connect(_enemies_first_pressed)
-		_reroll_prompt = RerollPrompt.new()
+		_reroll_prompt = REROLL_PROMPT.instantiate()
 		add_child(_reroll_prompt)
 		_reroll_prompt.pressed.connect(_reroll_pressed)
 		_ability_bar = AbilityBar.new()
@@ -211,14 +217,14 @@ func setup(run_board: Board, run_player: Player, tray: DiceTray, list: ActionLis
 		_equipment_bar.equipment_changed.connect(_refresh_controls)
 		state_changed.connect(func(_s: State): _refresh_controls())
 	_order_prompt.row_y = dice_tray.row_screen_y
-	_reroll_prompt.row_y = dice_tray.row_screen_y
 	action_list.row_y = dice_tray.row_screen_y
 	_ability_bar.row_y = dice_tray.row_screen_y
 	_equipment_bar.row_y = dice_tray.row_screen_y
 	_create_previews()
 
 
-## Rolls the pool and starts planning. [new_turn] false re-rolls the current turn (debug).
+## Rolls the pool, offers the re-roll, applies heals and starts planning. [new_turn] false re-rolls the current turn
+## (debug).
 func start_turn(new_turn: bool = true) -> void:
 	if new_turn:
 		turn_number += 1
@@ -298,6 +304,7 @@ func start_turn(new_turn: bool = true) -> void:
 	await _apply_buffs(results)
 	_set_state(State.PLAN)
 	_replan()
+	await _start_reroll_pick()
 
 
 ## Sum of the values of [dice] (pool indices), including buffs.
@@ -817,9 +824,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _rerolling:
 		if event.is_action_pressed("select") and hovered_die != -1:
 			_click_reroll_die(hovered_die)
-		elif event.is_action_pressed("cancel"):
+		elif event.is_action_pressed("cancel") and _reroll_selected.size() > 0:
 			get_viewport().set_input_as_handled()
-			_cancel_reroll()
+			_clear_reroll_picks()
 		return
 	if event.is_action_pressed("select"):
 		if hovered_die != -1:
@@ -909,9 +916,8 @@ func _cancel() -> void:
 
 ## Keeps actions up to and including [index].
 func rewind_to(index: int) -> void:
-	if state != State.PLAN:
+	if state != State.PLAN or _rerolling:
 		return
-	_end_reroll_pick()
 	_finish_edit()
 	actions.resize(index + 1)
 	selected.clear()
@@ -920,9 +926,8 @@ func rewind_to(index: int) -> void:
 
 ## Takes the action out and re-selects its dice; picking a target puts it back in the same slot.
 func edit(index: int) -> void:
-	if state != State.PLAN:
+	if state != State.PLAN or _rerolling:
 		return
-	_end_reroll_pick()
 	_finish_edit()
 	# Actions without dice (ability actions) have nothing to re-pick
 	if actions[index].dice.is_empty():
@@ -935,9 +940,8 @@ func edit(index: int) -> void:
 
 
 func delete(index: int) -> void:
-	if state != State.PLAN:
+	if state != State.PLAN or _rerolling:
 		return
-	_end_reroll_pick()
 	_finish_edit()
 	actions.remove_at(index)
 	selected.clear()
@@ -957,9 +961,8 @@ func _finish_edit() -> void:
 
 
 func commit() -> void:
-	if state != State.PLAN:
+	if state != State.PLAN or _rerolling:
 		return
-	_end_reroll_pick()
 	_finish_edit()
 	selected.clear()
 	_replan()
@@ -989,6 +992,7 @@ func _resolve() -> void:
 			await get_tree().create_timer(Anim.t(0.4)).timeout
 		else:
 			await action.resolve(self)
+			await _settle_ripostes()
 			if _player_dead():
 				await _game_over()
 				return
@@ -1021,6 +1025,10 @@ func _finish_turn() -> void:
 		await _enemy_turn()
 	if _player_dead():
 		await _game_over()
+		return
+	# The last enemies fell in their own turn (a riposte, poison, hazards)
+	if board.get_enemies(true).is_empty():
+		await _clear_level()
 		return
 	# Held defence dice are only counted now, once the enemies can no longer spend them
 	_gain_charge()
@@ -1127,7 +1135,8 @@ func resolve_attack(enemy: Enemy, dice: Array[int], wanted: Array[Ability]) -> v
 	if enemy_first and not _stun_blocks(enemy):
 		if await _strike_back(enemy) and not enemy.data.free_retaliation:
 			_retaliated.append(enemy)
-		if _player_dead():
+		await _settle_ripostes()
+		if _player_dead() or not is_instance_valid(enemy) or enemy.is_dead():
 			return
 	var arc := await board.show_attack_arc(player, enemy)
 	await player.lunge(enemy.position)
@@ -1212,11 +1221,11 @@ func _strike_back(enemy: Enemy) -> bool:
 ## [enemy] attacks the player if it can hit them. The roll is shown in the turn plan and the player may block
 ## with held defence dice. Returns true if it attacked.
 func enemy_attack(enemy: Enemy) -> bool:
-	if not enemy.data.has_attack() or not enemy.can_hit(player.tile_id):
+	if enemy.is_dead() or not enemy.data.has_attack() or not enemy.can_hit(player.tile_id):
 		return false
 	var ctx := AttackContext.roll_enemy(enemy, player, 0, _miss_scale())
 	await hit_player(enemy, ctx)
-	if enemy.data.pull > 0 and landed(ctx):
+	if enemy.data.pull > 0 and landed(ctx) and not enemy.is_dead():
 		await push(player, away_offset(Hex.coords(player.tile_id), Hex.coords(enemy.tile_id)), enemy.data.pull)
 	return true
 
@@ -1236,9 +1245,13 @@ func _miss_scale() -> float:
 
 
 ## [enemy]'s [ctx] lands on the player: through their abilities, then the block decision with held defence dice, then
-## the damage and any status the hit gives. [swing]: draws a ranged arc and lunges - off for charges, flames and
-## avalanches, which aren't a swing at the player.
+## the damage and any status the hit gives, and a riposte if a riposte die blocked it. [swing]: draws a ranged arc and
+## lunges - off for charges, flames and avalanches, which aren't a swing at the player (and can't be riposted).
 func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
+	# Killed by a riposte earlier in its own turn: the rest of its attacks are lost (and don't land, see [method landed])
+	if _riposted.has(enemy) and enemy.is_dead():
+		ctx.negated = true
+		return
 	if _enemies_acted and state == State.ENEMY_TURN and not _striking_back and not _attacked_first.has(enemy):
 		_attacked_first.append(enemy)
 	apply_incoming(ctx)
@@ -1249,6 +1262,7 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 	var log_index := _enemy_log.size()
 	_enemy_log.append(["", ""])
 	_dodged = false
+	_riposte = false
 	_redirect_to.clear()
 	# Standing firm: barely moved this turn, so every hit is blocked a little more before the dice are chosen
 	var steady := steady_bonus(_moved)
@@ -1266,7 +1280,13 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 	if _dodged and enemy.data.is_boss:
 		SaveManager.run_data.count(StringName("dodged_boss:%s" % enemy.base.id))
 	var damage := ctx.damage()
+	# Riposte: half the damage the block stopped goes back to the attacker
+	var riposte := 0
+	if _riposte and swing and not ctx.miss and not ctx.negated:
+		riposte = ceili((ctx.raw() - damage) / 2.0)
 	_enemy_log[log_index] = _attack_log(enemy, ctx)
+	if riposte > 0:
+		_enemy_log[log_index][1] += " · " + tr("NOTE_RIPOSTE") % riposte
 	_refresh()
 	if swing:
 		await enemy.lunge(player.position)
@@ -1282,6 +1302,8 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 		_apply_hit_effects(enemy, damage)
 	if arc:
 		arc.fade_out()
+	if riposte > 0 and not _player_dead():
+		await _riposte_hit(enemy, riposte)
 	if not _redirect_to.is_empty():
 		var targets := _redirect_to.duplicate()
 		_redirect_to.clear()
@@ -1304,6 +1326,35 @@ func _redirect_hit(target: Enemy, damage: int) -> void:
 	if target.is_dead():
 		await _kill([target])
 	await _react_to_damage(before)
+
+
+## A riposte returns [damage] to [attacker] as the player's hit (its defence soaks it). How it reacts, and its death,
+## wait for [method _settle_ripostes], as it may be in the middle of its turn.
+func _riposte_hit(attacker: Enemy, damage: int) -> void:
+	if not is_instance_valid(attacker) or attacker.is_dead():
+		return
+	if not _riposted.has(attacker):
+		_riposted[attacker] = Vector2i(attacker.hp, attacker.shield)
+	player.popup(tr("POPUP_RIPOSTE"), RIPOSTE_COLOR)
+	await player.lunge(attacker.position)
+	_damage_enemy(attacker, damage)
+	await get_tree().create_timer(Anim.t(0.2)).timeout
+
+
+## Enemies hurt by ripostes since the last call die (gold as the player's kills) or react to the damage. Called once
+## the attacker has finished acting. Awaitable.
+func _settle_ripostes() -> void:
+	# A boss reacting can attack again, and be riposted again
+	while not _riposted.is_empty():
+		var before: Dictionary[Enemy, Vector2i] = {}
+		before.assign(_riposted)
+		_riposted.clear()
+		var deaths: Array[Enemy] = []
+		for enemy in before:
+			if is_instance_valid(enemy) and enemy.is_dead() and not enemy.dying:
+				deaths.append(enemy)
+		await _kill(deaths)
+		await _react_to_damage(before)
 
 
 ## The statuses [enemy]'s hit gives the player, for [damage] that got through.
@@ -1559,9 +1610,8 @@ func _enemy_turn() -> void:
 
 ## The "enemies go first" button was pressed: only possible while nothing is planned.
 func _enemies_first_pressed() -> void:
-	if state != State.PLAN or not actions.is_empty() or _editing or _enemies_acted:
+	if state != State.PLAN or _rerolling or not actions.is_empty() or _editing or _enemies_acted:
 		return
-	_end_reroll_pick()
 	selected.clear()
 	_armed.clear()
 	_dashing = null
@@ -1578,7 +1628,6 @@ func _refresh_controls() -> void:
 		return
 	if state == State.IDLE or state == State.GAME_OVER or not is_instance_valid(player):
 		_order_prompt.hide_button()
-		_reroll_prompt.hide_button()
 		_ability_bar.hide_bar()
 		_equipment_bar.hide_bar()
 		return
@@ -1586,11 +1635,10 @@ func _refresh_controls() -> void:
 	_equipment_bar.show_bar()
 	if state == State.LEVEL_CLEAR:
 		_order_prompt.hide_button()
-		_reroll_prompt.hide_button()
 		_ability_bar.hide_bar()
 		return
-	_order_prompt.show_button(state == State.PLAN and _end_state != null and actions.is_empty() and not _editing and not _enemies_acted)
-	_reroll_prompt.show_button(_can_start_reroll(), _rerolling, _rerolls_left, rerolls_per_turn())
+	_order_prompt.show_button(state == State.PLAN and _end_state != null and not _rerolling and actions.is_empty() and not _editing \
+			and not _enemies_acted)
 	var entries: Array[Dictionary] = []
 	if player.character:
 		for ability in player.character.abilities:
@@ -1653,7 +1701,7 @@ func _ability_entry(ability: Ability) -> Dictionary:
 	var left: int = uses_preview().get(ability.id, 0)
 	var armed := _armed.has(ability) or _dashing == ability
 	var offered := _blocking != null and _block_offer.has(ability)
-	var enabled := offered if ability.use == Ability.Use.BLOCK else state == State.PLAN and (left > 0 or armed)
+	var enabled := offered if ability.use == Ability.Use.BLOCK else state == State.PLAN and not _rerolling and (left > 0 or armed)
 	# Uses left for items, charge still needed for a charge active that isn't ready
 	var badge := ""
 	var progress := 1.0
@@ -1689,8 +1737,7 @@ func _ability_pressed(ability: Ability) -> void:
 			_block_selected.clear()
 			_block_with = ability
 			_block_confirmed.emit()
-	elif state == State.PLAN:
-		_end_reroll_pick()
+	elif state == State.PLAN and not _rerolling:
 		use_active(ability)
 
 
@@ -1741,6 +1788,7 @@ func _enemy_phase() -> void:
 			await enemy.data.behaviour.take_turn(self, enemy)
 		else:
 			await standard_enemy_turn(enemy)
+		await _settle_ripostes()
 		if _player_dead():
 			return
 		await get_tree().create_timer(Anim.t(0.15)).timeout
@@ -1771,7 +1819,7 @@ func standard_enemy_turn(enemy: Enemy) -> void:
 ## reach - see [method strikes_left].
 func enemy_strikes(enemy: Enemy) -> void:
 	for i in strikes_left(enemy):
-		if _player_dead() or enemy.submerged or not enemy.can_hit(player.tile_id):
+		if _player_dead() or enemy.is_dead() or enemy.submerged or not enemy.can_hit(player.tile_id):
 			return
 		await enemy_attack(enemy)
 
@@ -1805,7 +1853,7 @@ func enemy_knockback_strikes(enemy: Enemy, strikes: int, knockback: int, move_le
 			move_left -= board.move_cost(next)
 			var step: Array[int] = [next]
 			await enemy.move_along(step)
-		if _player_dead() or not enemy.can_hit(player.tile_id):
+		if _player_dead() or enemy.is_dead() or not enemy.can_hit(player.tile_id):
 			break
 		var away := away_offset(Hex.coords(enemy.tile_id), Hex.coords(player.tile_id))
 		var ctx := AttackContext.roll_enemy(enemy, player, 0, _miss_scale())
@@ -1978,7 +2026,7 @@ func _held_dice() -> Array[int]:
 
 ## Lets the player pick held defence dice against [enemy]'s rolled [damage] (or spends them automatically, if
 ## set), shown as entry [log_index] in the turn plan. [pierce]: block the hit ignores (automatic spending covers it).
-## Returns the total defence chosen; sets [_dodged] if a dodge face was among them.
+## Returns the total defence chosen; sets [_dodged] / [_riposte] if a dodge / riposte face was among them.
 func _choose_block(enemy: Enemy, damage: int, log_index: int, pierce: int = 0) -> int:
 	var held := _held_dice()
 	if held.is_empty() and _block_actives(enemy).is_empty():
@@ -2020,6 +2068,7 @@ func _choose_block(enemy: Enemy, damage: int, log_index: int, pierce: int = 0) -
 			return AttackContext.BLOCK_ALL
 	_spent.append_array(chosen)
 	_dodged = chosen.any(func(i: int): return results[i].face().has(Symbol.Type.DODGE))
+	_riposte = chosen.any(func(i: int): return results[i].face().has(Symbol.Type.RIPOSTE))
 	_refresh()
 	return dice_value(chosen)
 
@@ -2387,8 +2436,7 @@ func rerolls_per_turn() -> int:
 	return total
 
 
-## True if the die at [index] can go into a re-roll: unused (not planned, spent blocking or used up as a buff) and not
-## banked.
+## True if the die at [index] can go into a re-roll: unused (not used up as a buff) and not banked.
 func can_reroll(index: int) -> bool:
 	return is_die_available(index) and not _banked.has(index)
 
@@ -2397,22 +2445,24 @@ func _can_start_reroll() -> bool:
 	return state == State.PLAN and _end_state != null and _rerolls_left > 0 and results.any(func(r: DieResult): return can_reroll(r.index))
 
 
-## The re-roll button: the first press starts picking dice, the next rolls the ones picked (or stops if none are).
-func _reroll_pressed() -> void:
-	if state != State.PLAN:
+## Once the dice are in the row: the re-roll prompt asks for the dice to roll again. With no re-roll to offer, it goes
+## straight on to the heals and planning ([method _end_reroll_phase]).
+func _start_reroll_pick() -> void:
+	if not _can_start_reroll():
+		await _end_reroll_phase()
 		return
-	if not _rerolling:
-		if not _can_start_reroll():
-			return
-		_finish_edit()
-		selected.clear()
-		_armed.clear()
-		_dashing = null
-		_rerolling = true
-		_reroll_selected.clear()
-		_replan()
-	elif _reroll_selected.is_empty():
-		_cancel_reroll()
+	_rerolling = true
+	_reroll_selected.clear()
+	_reroll_prompt.show_prompt(_rerolls_left)
+	_refresh()
+
+
+## The prompt's button: rolls the picked dice again, or with none picked (CONTINUE) keeps them all.
+func _reroll_pressed() -> void:
+	if state != State.PLAN or not _rerolling:
+		return
+	if _reroll_selected.is_empty():
+		await _end_reroll_phase()
 	else:
 		await _reroll()
 
@@ -2427,24 +2477,29 @@ func _click_reroll_die(index: int) -> void:
 		_reroll_selected.erase(index)
 	else:
 		_reroll_selected.append(index)
+	_reroll_prompt.set_picked(_reroll_selected.size())
 	_hint_note = ""
 	_refresh()
 
 
-func _cancel_reroll() -> void:
-	_end_reroll_pick()
+func _clear_reroll_picks() -> void:
+	_reroll_selected.clear()
+	_reroll_prompt.set_picked(0)
 	_hint_note = ""
 	_refresh()
 
 
-## Stops picking dice to re-roll, if that was going on.
+## Stops picking dice to re-roll, if that was going on, and takes the prompt down.
 func _end_reroll_pick() -> void:
 	_rerolling = false
 	_reroll_selected.clear()
+	if _reroll_prompt and _reroll_prompt.visible:
+		_reroll_prompt.hide_prompt()
 
 
 ## Rolls the picked dice again. Every other die is banked for the rest of the turn, so it can't be re-rolled by a later
-## re-roll either. Buffs and passives then apply to the new faces ([method _apply_buffs]) and the plan is re-checked.
+## re-roll either. Buffs and passives then apply to the new faces ([method _apply_buffs]), and the prompt comes back if
+## there's another re-roll.
 func _reroll() -> void:
 	var picked: Array[int] = _reroll_selected.duplicate()
 	_end_reroll_pick()
@@ -2460,6 +2515,35 @@ func _reroll() -> void:
 	await _apply_buffs(fresh)
 	_set_state(State.PLAN)
 	_replan()
+	await _start_reroll_pick()
+
+
+## The re-roll is over (made, kept or not on offer): the prompt goes, heal dice heal, and planning starts.
+func _end_reroll_phase() -> void:
+	_end_reroll_pick()
+	await _apply_heals()
+	_replan()
+
+
+## Each heal die in the row heals the player by its value (or cures their poison, see [method heal_player]) and is used
+## up. Only once the re-roll is over, so heal dice can still be re-rolled.
+func _apply_heals() -> void:
+	var heals: Array[DieResult] = []
+	for result in results:
+		if result.face().is_heal() and is_die_available(result.index):
+			heals.append(result)
+	if heals.is_empty():
+		return
+	_set_state(State.ROLL)
+	_refresh()
+	for result in heals:
+		_auto_used.append(result.index)
+		var die := dice_tray.get_die(result.index)
+		die.pop()
+		await get_tree().create_timer(Anim.t(0.2)).timeout
+		await heal_player(result.value())
+		die.set_state(Die3D.State.USED)
+	_set_state(State.PLAN)
 
 
 # ===========================================================================================================================================
@@ -2898,9 +2982,9 @@ func _refresh_list() -> void:
 	for entry in _enemy_log:
 		if entry[0] != "":
 			list.append({title = entry[0], detail = entry[1], kind = DieFace.Category.OTHER, status = ActionList.LOG})
-	action_list.show_entries(list, state == State.PLAN)
+	action_list.show_entries(list, state == State.PLAN and not _rerolling)
 	action_list.set_header(tr("HUD_TURN_HEADER") % [turn_number, tr(STATE_NAMES[state])])
-	action_list.set_play_enabled(state == State.PLAN)
+	action_list.set_play_enabled(state == State.PLAN and not _rerolling)
 	action_list.set_hint(_hint())
 	_refresh_attack_preview()
 
@@ -3090,10 +3174,10 @@ func reset() -> void:
 	_editing = null
 	_end_reroll_pick()
 	_banked.clear()
+	_riposted.clear()
 	_set_state(State.IDLE)
 	if _order_prompt:
 		_order_prompt.hide_button()
-		_reroll_prompt.hide_button()
 		_equipment_bar.hide_bar()
 	if dice_tray:
 		await dice_tray.clear()
