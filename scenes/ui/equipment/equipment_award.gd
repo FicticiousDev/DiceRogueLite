@@ -2,10 +2,11 @@ class_name EquipmentAward
 extends CanvasLayer
 
 ## A new item, celebrated in the centre of the screen like a new die (DieAward): its icon pops in big over a glow in
-## its rarity colour, with what it does. With a free slot of its kind it's equipped (EQUIP); with none, the items in
-## those slots are shown to replace, or it can be left. Updates the run's equipment itself. Runs while the game is
-## paused (chest items pause it mid-move).
-## Use: await award.present(item, "Boss reward") - true if the item was equipped.
+## its rarity colour, with what it does. Each party member has their own slots: a toggle per member picks who gets it
+## (a given member first, else the first with a free slot of its kind). With a free slot it's equipped (EQUIP); with
+## none, the items in that member's slots are shown to replace, or it can be left. Updates the run's equipment itself.
+## Runs while the game is paused (chest items pause it mid-move).
+## Use: await award.present(item, "Boss reward", member) - true if the item was equipped.
 
 signal _finished
 
@@ -22,6 +23,10 @@ var _slots: Array[int] = []
 var _replace: int = -1
 var _replace_button: Button
 var _taken: bool = false
+## Party member the item would go to
+var _member: int = 0
+## Rebuilt when the member changes; the rest of the content stays
+var _choice: VBoxContainer
 
 
 func _ready() -> void:
@@ -50,22 +55,14 @@ func _process(delta: float) -> void:
 		_glow.scale = Vector2.ONE * (1.0 + 0.06 * sin(Time.get_ticks_msec() / 260.0))
 
 
-## Shows [item] from [source], then equips it, replaces an item with it or leaves it, as the player chooses.
-## Returns true unless it was left.
-func present(item: EquipmentData, source: String) -> bool:
+## Shows [item] from [source], then equips it on a member (starting with [member], or the first with room for it),
+## replaces an item with it or leaves it, as the player chooses. Returns true unless it was left.
+func present(item: EquipmentData, source: String, member: int = -1) -> bool:
 	_item = item
 	_taken = false
-	_cards.clear()
-	_replace = -1
 	for child in _content.get_children():
 		child.queue_free()
-	var run := SaveManager.run_data
-	_slots = RunData.slots_for(item)
-	var free_slot := -1
-	for index in _slots:
-		if run.item_in(index) == null:
-			free_slot = index
-			break
+	_member = member if member >= 0 else _first_with_room(item)
 
 	var title := _label(tr("ITEM_NEW_ITEM"), 78, TITLE_COLOR)
 	_content.add_child(title)
@@ -93,28 +90,10 @@ func present(item: EquipmentData, source: String) -> bool:
 	var rows := InfoPanel.content("", item.info_rows(), 560.0, 27)
 	rows.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_content.add_child(rows)
-
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 20)
-	if free_slot != -1:
-		buttons.add_child(_button(tr("BTN_EQUIP"), _equip.bind(free_slot)))
-	else:
-		_content.add_child(_label(tr("ITEM_SLOTS_FULL_MANY" if _slots.size() > 1 else "ITEM_SLOT_FULL_ONE") % tr(EquipmentData.SLOT_NAMES_LOWER[item.slot]), 28, Color.WHITE))
-		var current := HBoxContainer.new()
-		current.alignment = BoxContainer.ALIGNMENT_CENTER
-		current.add_theme_constant_override("separation", 14)
-		_content.add_child(current)
-		for i in _slots.size():
-			var card := EquipmentCard.create(run.item_in(_slots[i]), 400.0, tr("BTN_REPLACE"), 56.0)
-			card.button_pressed.connect(_choose_replace.bind(i))
-			current.add_child(card)
-			_cards.append(card)
-		_replace_button = _button(tr("BTN_REPLACE"), _do_replace)
-		_replace_button.disabled = true
-		buttons.add_child(_replace_button)
-	buttons.add_child(_button(tr("BTN_LEAVE_IT"), _finished.emit))
-	_content.add_child(buttons)
+	_choice = VBoxContainer.new()
+	_choice.add_theme_constant_override("separation", 10)
+	_content.add_child(_choice)
+	_build_choice()
 
 	visible = true
 	_content.scale = Vector2.ONE
@@ -147,6 +126,71 @@ func present(item: EquipmentData, source: String) -> bool:
 	for child in _content.get_children():
 		child.queue_free()
 	return _taken
+
+
+## The first party member with a free slot for [item] (the first member if none has).
+func _first_with_room(item: EquipmentData) -> int:
+	var run := SaveManager.run_data
+	for member in run.party.size():
+		for index in RunData.slots_for(item, member):
+			if run.item_in(index) == null:
+				return member
+	return 0
+
+
+## The member toggles, then EQUIP or the chosen member's full slots to replace, and LEAVE IT.
+func _build_choice() -> void:
+	for child in _choice.get_children():
+		child.queue_free()
+	_cards.clear()
+	_replace = -1
+	_replace_button = null
+	var run := SaveManager.run_data
+	_slots = RunData.slots_for(_item, _member)
+	var free_slot := -1
+	for index in _slots:
+		if run.item_in(index) == null:
+			free_slot = index
+			break
+
+	if run.party.size() > 1:
+		var members := HBoxContainer.new()
+		members.alignment = BoxContainer.ALIGNMENT_CENTER
+		members.add_theme_constant_override("separation", 14)
+		members.add_child(_label(tr("ITEM_GIVE_TO"), 28, Color(0.7, 0.7, 0.75)))
+		for member in run.party.size():
+			var toggle := _button(run.character(member).display_name, _set_member.bind(member))
+			toggle.toggle_mode = true
+			toggle.button_pressed = member == _member
+			members.add_child(toggle)
+		_choice.add_child(members)
+
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 20)
+	if free_slot != -1:
+		buttons.add_child(_button(tr("BTN_EQUIP"), _equip.bind(free_slot)))
+	else:
+		_choice.add_child(_label(tr("ITEM_SLOTS_FULL_MANY" if _slots.size() > 1 else "ITEM_SLOT_FULL_ONE") % tr(EquipmentData.SLOT_NAMES_LOWER[_item.slot]), 28, Color.WHITE))
+		var current := HBoxContainer.new()
+		current.alignment = BoxContainer.ALIGNMENT_CENTER
+		current.add_theme_constant_override("separation", 14)
+		_choice.add_child(current)
+		for i in _slots.size():
+			var card := EquipmentCard.create(run.item_in(_slots[i]), 400.0, tr("BTN_REPLACE"), 56.0)
+			card.button_pressed.connect(_choose_replace.bind(i))
+			current.add_child(card)
+			_cards.append(card)
+		_replace_button = _button(tr("BTN_REPLACE"), _do_replace)
+		_replace_button.disabled = true
+		buttons.add_child(_replace_button)
+	buttons.add_child(_button(tr("BTN_LEAVE_IT"), _finished.emit))
+	_choice.add_child(buttons)
+
+
+func _set_member(member: int) -> void:
+	_member = member
+	_build_choice()
 
 
 func _equip(index: int) -> void:

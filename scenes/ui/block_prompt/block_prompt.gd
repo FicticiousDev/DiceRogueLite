@@ -22,8 +22,9 @@ func _ready() -> void:
 
 
 ## [abilities] name the block actives the player can use instead.
-func show_prompt(attacker: String, damage: int, abilities: Array = []) -> void:
-	title_label.text = tr("BLOCK_TITLE") % attacker.to_upper()
+## [target]: the party member being hit, named in the title if given.
+func show_prompt(attacker: String, damage: int, abilities: Array = [], target: String = "") -> void:
+	title_label.text = tr("BLOCK_TITLE_MEMBER") % [attacker.to_upper(), target.to_upper()] if target != "" else tr("BLOCK_TITLE") % attacker.to_upper()
 	damage_label.text = tr("BLOCK_DAMAGE") % damage
 	hint_label.text = tr("BLOCK_INSTRUCTIONS")
 	if abilities.size() > 0:

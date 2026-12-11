@@ -32,6 +32,8 @@ func take_turn(turn: TurnController, boss: Enemy) -> void:
 	var strikes := turn.strikes_left(boss)
 	if strikes == 0:
 		return
+	# Whoever it can reach now, if not the one it went for
+	turn.aim_hittable(boss)
 	var made := await turn.enemy_knockback_strikes(boss, strikes, knockback, boss.data.move - spent)
 	if made == 0:
 		await turn.enemy_throw(boss, throw_range)

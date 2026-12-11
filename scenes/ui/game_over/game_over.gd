@@ -32,9 +32,14 @@ func show_screen(run: RunData, outcome: ProgressionData.Outcome, unlocked: Array
 	var won := outcome == ProgressionData.Outcome.VICTORY
 	title.text = tr("GAMEOVER_RUN_COMPLETE") if won else tr("GAMEOVER_DEFEATED")
 	title.add_theme_color_override("font_color", VICTORY_COLOR if won else DEFEAT_COLOR)
-	var character: CharacterData = Database.get_content("characters", run.character_id)
+	var names: Array[String] = []
+	for member in run.party.size():
+		var character := run.character(member)
+		names.append(character.display_name if character else "?")
+	while names.size() < 2:
+		names.append("?")
 	var biome := RunMap.biome(run, RunMap.current_index(run))
-	subtitle.text = tr("GAMEOVER_SUBTITLE_WON" if won else "GAMEOVER_SUBTITLE_LOST") % [character.display_name if character else "?", biome.display_name, run.path.size()]
+	subtitle.text = tr("GAMEOVER_SUBTITLE_WON" if won else "GAMEOVER_SUBTITLE_LOST") % [tr("PARTY_NAMES") % [names[0], names[1]], biome.display_name, run.path.size()]
 
 	for child in stats.get_children():
 		child.queue_free()

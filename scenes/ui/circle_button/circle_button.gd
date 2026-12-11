@@ -1,7 +1,7 @@
 class_name CircleButton
 extends Button
 
-## Round icon button for the controls beside the dice row (abilities, equipment, enemies go first). Greys out when
+## Round icon button for the controls beside the dice row (party portraits, abilities, equipment). Greys out when
 ## disabled, can be highlighted (an armed ability, or one usable right now) with a gold ring, and shows an optional badge
 ## (uses left, turns to wait). Its tooltip is a [Tooltip].
 ## Borders: a pale grey ring, and for actives ([member timed]) a blue ring in front of it that fills clockwise from the
@@ -81,10 +81,10 @@ func _ready() -> void:
 
 
 ## Applies an entry as built by the turn controller: { title, rows, enabled, highlighted, pulse }, optionally badge,
-## passive, progress (0-1), icon and icon_color.
+## passive, timed (default: not passive), progress (0-1), icon and icon_color.
 func apply(entry: Dictionary) -> void:
 	passive = entry.get("passive", false)
-	timed = not passive
+	timed = entry.get("timed", not passive)
 	if entry.has("icon"):
 		icon = entry.icon
 	icon_color = entry.get("icon_color", Color.WHITE)

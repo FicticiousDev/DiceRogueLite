@@ -2,7 +2,7 @@ class_name ChargeBehaviour
 extends BossBehaviour
 
 ## Doesn't walk: each turn it charges up to its move in tiles along one of the six hex lines - the one closest to the
-## direction of the player - stopping before a wall or anything else it can't pass. Every piece it passes through
+## direction of the party member it goes for (TurnController.aim) - stopping before a wall or anything else it can't pass. Every piece it passes through
 ## takes its attack and is knocked aside and dragged along up to [member drag] tiles ([method TurnController.charge]).
 ## If it ends next to the player it hits them again for [member follow_up_damage]. The tiles it charged through turn
 ## difficult for [member dust_rounds] round ends. At half health it calls its minion onto each side of the arena (the
@@ -12,7 +12,7 @@ extends BossBehaviour
 @export var drag: int = 2
 @export var follow_up_damage: int = 3
 @export var dust_rounds: int = 2
-## Charges each turn, one after another, each aimed afresh at the player (with its own follow-up and dust)
+## Charges each turn, one after another, each aimed afresh at a party member (with its own follow-up and dust)
 @export var charges: int = 1
 
 
@@ -22,7 +22,7 @@ func setup(boss: Enemy, _board: Board) -> void:
 
 func take_turn(turn: TurnController, boss: Enemy) -> void:
 	for i in charges:
-		if boss.is_dead() or SaveManager.run_data.health <= 0:
+		if boss.is_dead() or turn.aim(boss) == null:
 			return
 		var path := plan(turn.board, boss, turn.player.tile_id)
 		if path.is_empty():

@@ -2,7 +2,9 @@ class_name CharacterData
 extends Resource
 
 ## A playable character: look, health, attack range, passive abilities and starting dice - two each of the
-## [constant SHARED_DICE] and one of its own. Any of them can gain permanent face upgrades (ProgressionData.permanent_upgrades).
+## [constant SHARED_DICE] and one of its own. In a party (RunData.party) only the character's own dice come along; the
+## party shares one set of the [constant SHARED_DICE] (Run.start_run). Permanent face upgrades
+## (ProgressionData.permanent_upgrades) only reach a party's pool on the character's own dice.
 ## Each run also starts with free face upgrades (Run.starting_upgrades) that may only add [member starting_effects].
 
 @export var id: StringName

@@ -19,7 +19,7 @@ func setup(boss: Enemy, _board: Board) -> void:
 func take_turn(turn: TurnController, boss: Enemy) -> void:
 	if boss.avalanche.size() > 0:
 		await turn.avalanche(boss, avalanche_damage)
-		if SaveManager.run_data.health <= 0:
+		if turn.aim(boss) == null:
 			return
 	sync_range(boss)
 	if boss.shield > 0:

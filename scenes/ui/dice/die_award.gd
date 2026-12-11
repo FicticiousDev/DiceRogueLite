@@ -104,6 +104,10 @@ func present(type: DieType, source: String, max_size: int) -> bool:
 		for i in grid.get_child_count():
 			var card: DieCard = grid.get_child(i)
 			card.button_pressed.connect(_choose_swap.bind(i))
+			# A party member's own die never leaves the pool
+			if run.is_own_die(i):
+				card.button.disabled = true
+				card.button.text = tr("DICE_OWN_DIE")
 			_cards.append(card)
 		_swap_button = _button(tr("BTN_SWAP"), _swap)
 		_swap_button.disabled = true

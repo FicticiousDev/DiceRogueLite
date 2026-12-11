@@ -1,9 +1,12 @@
 class_name PlannedAction
 extends RefCounted
 
-## One step of the player's planned turn. [dice] are pool indices (one or more dice of the same kind).
+## One step of the party's planned turn. [dice] are pool indices (one or more dice of the same kind). [actor] is the
+## party member taking it: the turn controller makes it the acting member ([member TurnController.player], and the
+## TurnState's actor) while the action is simulated or resolved.
 
 var dice: Array[int] = []
+var actor: Player
 
 
 ## Applies the action to [state]. Returns false if it's no longer valid, in which case it's dropped from the plan.

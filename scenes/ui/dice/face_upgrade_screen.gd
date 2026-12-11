@@ -21,6 +21,8 @@ const DIM_TEXT: Color = Color(0.7, 0.7, 0.75)
 const DIE_VIEW: float = 110.0
 const COLUMN_WIDTH: float = 140.0
 const FACE_BUTTON: float = 62.0
+## Width of the frame around the focused face
+const FOCUS_WIDTH: int = 4
 const OPTION_ICON: float = 44.0
 const PIP_SIZE: float = 18.0
 const SCREEN_MARGIN: float = 40.0
@@ -284,8 +286,8 @@ func _entry() -> Control:
 	return null
 
 
-## Arrow keys and the gamepad step through the faces as one grid - two columns per die, three rows - with the buttons
-## along the bottom below it. Left and right wrap along a row; down from the bottom row goes to COMPLETE (or the nearest
+## Arrow keys and the gamepad step through the face buttons (never the dice models above them) as one grid - two columns
+## per die, three rows - with the buttons along the bottom below it. Left and right wrap along a row; down from the bottom row goes to COMPLETE (or the nearest
 ## button that can be pressed), up from the buttons back to the face last focused.
 func _navigate(direction: Vector2) -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
@@ -556,6 +558,8 @@ func _column(die: int) -> PanelContainer:
 
 	var view := DieView.create(type, DIE_VIEW)
 	view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# Navigation is for the faces below; the die only turns to show the focused one
+	view.focus_mode = Control.FOCUS_NONE
 	Tooltip.set_info(view, HelpText.die_title(type), HelpText.die_rows(type))
 	box.add_child(view)
 	_views.append(view)
@@ -690,8 +694,10 @@ func _set_marked(button: Button, marked: bool) -> void:
 
 
 ## Face buttons always use their own tight frame: the theme's button padding leaves no room for the face at this size.
-## Picked faces get the highlight border. The theme's focus frame still draws over it.
+## Picked faces get the highlight border. The keyboard / gamepad focus gets its own bold frame just outside the button,
+## so it's plain which face is focused (the die above only turns to show it).
 func _set_face_style(button: Button, picked: bool, available: bool) -> void:
+	button.add_theme_stylebox_override("focus", _focus_frame())
 	var background := Color(0.22, 0.2, 0.14) if picked else Color(0.17, 0.17, 0.21)
 	var border := HIGHLIGHT if picked else Color(0.4, 0.4, 0.46)
 	var width := 4 if picked else 2
@@ -702,6 +708,17 @@ func _set_face_style(button: Button, picked: bool, available: bool) -> void:
 		if available else _flat(background, border, width, 4.0)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("hover_pressed", hover)
+
+
+## A bright frame drawn around the focused face, outside its own border.
+func _focus_frame() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.draw_center = false
+	style.border_color = Color.WHITE
+	style.set_border_width_all(FOCUS_WIDTH)
+	style.set_corner_radius_all(12)
+	style.set_expand_margin_all(FOCUS_WIDTH + 1.0)
+	return style
 
 
 func _flat(background: Color, border: Color, width: int, margin: float) -> StyleBoxFlat:

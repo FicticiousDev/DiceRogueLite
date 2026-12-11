@@ -1,13 +1,21 @@
 class_name TurnController
 extends Node
 
-## Runs the turn: roll the pool, apply buffs, plan a sequence of actions (move, attack), commit, resolve, then
-## the enemy turn (enemies move and attack). Defence dice aren't planned: they're held for the whole turn and the
-## player spends them whenever they're hit (retaliation, first strikes, enemy attacks). Planning works on a
+## Runs the turn for the party (two characters, RunData.PARTY_SIZE): roll the pool, apply buffs, plan a sequence of
+## actions (move, attack), commit, resolve, then the enemy turn (enemies move and attack). The pool is shared: each
+## member's own die only ever acts for them, the rest are communal - the player picks a member ([member chosen]: click
+## them, their portrait or their own die) before picking dice, and each planned action belongs to the member who takes
+## it (PlannedAction.actor). Defence dice aren't planned: they're held for the whole turn and spent whenever a member
+## is hit (retaliation, first strikes, enemy attacks) - shared ones for whoever is hit, a member's own only for them.
+## [member player] is the member acting right now: the chosen one while planning, an action's actor while it's
+## simulated or resolved, and the member an enemy goes for in the enemy turn ([method aim]). Planning works on a
 ## TurnState simulated from the start of the turn through the planned actions, rebuilt whenever the plan
 ## changes; actions that become invalid are dropped. Before planning, the re-roll prompt lets the player roll some of the
 ## dice again (Yahtzee style, [method _reroll]); heal dice heal once it's over. While planning, the player sees what each
 ## enemy is forecast to do once the plan has played out ([method forecast_enemy_turn]).
+## A member brought to 0 health becomes a ghost where it fell (Player.become_ghost): it no longer acts or blocks, and
+## its own die sits out. The run is lost once the whole party is down; clearing the level revives the fallen at half
+## health ([method _clear_level]).
 
 signal state_changed(state: State)
 ## The player clicked an enemy while no dice were selected
@@ -70,7 +78,12 @@ const USE_HINTS: Dictionary[Ability.Use, String] = {
 var state: State = State.IDLE
 var turn_number: int = 0
 var board: Board
+## The member acting right now (see the class description); never null while a level is on
 var player: Player
+## Every party member, in party order (dead ones included, as ghosts)
+var party: Array[Player] = []
+## The member the player has picked to plan for, or null
+var chosen: Player
 var dice_tray: DiceTray
 var action_list: ActionList
 var confirm_dialog: ConfirmDialog
@@ -101,8 +114,11 @@ var _move_ctx: MoveContext
 var _reachable: Array[int] = []
 ## Enemy tiles the selected attack dice can target
 var _targets: Array[int] = []
-## Damage taken this turn
-var _damage_taken: int = 0
+## Damage each member took this turn
+var _damage_taken_by: Dictionary[Player, int] = {}
+var _damage_taken: int:
+	get: return _damage_taken_by.get(player, 0)
+	set(value): _damage_taken_by[player] = value
 ## Resolution: one entry per strike an enemy made back this turn; each uses up one of its attacks in the enemy turn
 var _retaliated: Array[Enemy] = []
 ## Held defence dice spent blocking hits
@@ -127,11 +143,20 @@ var _redirect_multiplier: int = 1
 var _burn_from_boss: bool = false
 ## Planning: attack actives armed for the next attack
 var _armed: Array[Ability] = []
-## Player attacks resolved this turn (the first can be a crit, see AttackContext.first_attack)
-var _attacks_made: int = 0
-## Tiles the player has moved this turn, and since their last attack (momentum and standing firm)
-var _moved: int = 0
-var _moved_since_attack: int = 0
+## Attacks each member made this turn (a member's first can be a crit, see AttackContext.first_attack)
+var _attacks_made_by: Dictionary[Player, int] = {}
+var _attacks_made: int:
+	get: return _attacks_made_by.get(player, 0)
+	set(value): _attacks_made_by[player] = value
+## Tiles each member has moved this turn, and since their last attack (momentum and standing firm)
+var _moved_by: Dictionary[Player, int] = {}
+var _moved_since_attack_by: Dictionary[Player, int] = {}
+var _moved: int:
+	get: return _moved_by.get(player, 0)
+	set(value): _moved_by[player] = value
+var _moved_since_attack: int:
+	get: return _moved_since_attack_by.get(player, 0)
+	set(value): _moved_since_attack_by[player] = value
 ## Block prompt: the block actives offered, and the one the player chose, if any
 var _block_offer: Array[Ability] = []
 var _block_with: Ability
@@ -149,18 +174,17 @@ var _riposte: bool = false
 ## Enemies hurt by a riposte, with their health and shield (x, y) before it: they react (or die) once they've finished
 ## acting ([method _settle_ripostes])
 var _riposted: Dictionary[Enemy, Vector2i] = {}
-## Enemies that attacked in a turn taken before the player's this round: they don't retaliate
-var _attacked_first: Array[Enemy] = []
-## True once the enemies have taken this round's turn before the player's, so there isn't another after it
-var _enemies_acted: bool = false
-var _order_prompt: TurnOrderPrompt
-var _ability_bar: AbilityBar
-var _equipment_bar: EquipmentBar
+## Per member (party order): its abilities beside the dice row, and its equipped items above them
+var _ability_bars: Array[AbilityBar] = []
+var _equipment_bars: Array[EquipmentBar] = []
+## Owner of each die in this roll (party member index, -1 shared), by pool index
+var _owners: Array[int] = []
 var _editing: PlannedAction
 ## Planned actions played out so far this turn (greyed out in the turn plan)
 var _played: int = 0
 var _edit_index: int = -1
-var _ghost: Cutout
+## Ghost of each member at their planned end position
+var _ghosts: Dictionary[Player, Cutout] = {}
 var _path_dots: Node3D
 ## Re-rolls left this turn
 var _rerolls_left: int = 0
@@ -176,14 +200,16 @@ var _plan_version: int = 0
 var _intents: Array[EnemyIntent] = []
 var _intent_key: String = ""
 var _intent_root: Node3D
-## Standing-firm block the forecast plan leaves the player, against each hit
-var _intent_steady: int = 0
+## Standing-firm block the forecast plan leaves each member, by their planned tile
+var _intent_steady: Dictionary[int, int] = {}
 
 
-func setup(run_board: Board, run_player: Player, tray: DiceTray, list: ActionList, dialog: ConfirmDialog, last_stand: SacrificeDialog, prompt: BlockPrompt, preview: AttackPreview) -> void:
+func setup(run_board: Board, run_party: Array[Player], tray: DiceTray, list: ActionList, dialog: ConfirmDialog, last_stand: SacrificeDialog, prompt: BlockPrompt, preview: AttackPreview) -> void:
 	attack_preview = preview
 	board = run_board
-	player = run_player
+	party = run_party.duplicate()
+	chosen = null
+	player = _default_member()
 	dice_tray = tray
 	action_list = list
 	confirm_dialog = dialog
@@ -201,25 +227,29 @@ func setup(run_board: Board, run_player: Player, tray: DiceTray, list: ActionLis
 		action_list.rewind_requested.connect(rewind_to)
 		action_list.edit_requested.connect(edit)
 		action_list.delete_requested.connect(delete)
-	if _order_prompt == null:
-		_order_prompt = TurnOrderPrompt.new()
-		add_child(_order_prompt)
-		_order_prompt.pressed.connect(_enemies_first_pressed)
+	if _reroll_prompt == null:
 		_reroll_prompt = REROLL_PROMPT.instantiate()
 		add_child(_reroll_prompt)
 		_reroll_prompt.pressed.connect(_reroll_pressed)
-		_ability_bar = AbilityBar.new()
-		add_child(_ability_bar)
-		_ability_bar.pressed.connect(_ability_pressed)
-		_equipment_bar = EquipmentBar.new()
-		add_child(_equipment_bar)
-		_equipment_bar.pressed.connect(_ability_pressed)
-		_equipment_bar.equipment_changed.connect(_refresh_controls)
+		for member in RunData.PARTY_SIZE:
+			var bar := AbilityBar.new()
+			bar.side = member
+			add_child(bar)
+			bar.pressed.connect(_ability_pressed)
+			bar.portrait_pressed.connect(_portrait_pressed.bind(member))
+			_ability_bars.append(bar)
+			var items := EquipmentBar.new()
+			items.member = member
+			add_child(items)
+			items.pressed.connect(_ability_pressed)
+			items.equipment_changed.connect(_refresh_controls)
+			_equipment_bars.append(items)
 		state_changed.connect(func(_s: State): _refresh_controls())
-	_order_prompt.row_y = dice_tray.row_screen_y
 	action_list.row_y = dice_tray.row_screen_y
-	_ability_bar.row_y = dice_tray.row_screen_y
-	_equipment_bar.row_y = dice_tray.row_screen_y
+	for bar in _ability_bars:
+		bar.row_y = dice_tray.row_screen_y
+	for items in _equipment_bars:
+		items.row_y = dice_tray.row_screen_y
 	_create_previews()
 
 
@@ -230,9 +260,9 @@ func start_turn(new_turn: bool = true) -> void:
 		turn_number += 1
 		SaveManager.run_data.turns += 1
 		_boosts.clear()
-		# Enemies set on fire last round burn now (a bomber dying in the flames can take the player with it)
+		# Enemies set on fire last round burn now (a bomber dying in the flames can take a member with it)
 		await _burn_tick()
-		if _player_dead():
+		if party_dead():
 			await _game_over()
 			return
 	_sync_enemies()
@@ -244,60 +274,73 @@ func start_turn(new_turn: bool = true) -> void:
 	_spent.clear()
 	_enemy_log.clear()
 	_retaliated.clear()
-	_attacked_first.clear()
-	_enemies_acted = false
 	_armed.clear()
 	_editing = null
 	_dashing = null
-	_attacks_made = 0
-	_moved = 0
-	_moved_since_attack = 0
+	_attacks_made_by.clear()
+	_moved_by.clear()
+	_moved_since_attack_by.clear()
 	_played = 0
 	_rerolls_left = rerolls_per_turn()
 	_banked.clear()
 	_end_reroll_pick()
+	if chosen and not can_act(chosen):
+		chosen = null
+	player = _default_member()
 	# Levels without enemies are clear from the start
 	if board.get_enemies(true).is_empty():
 		_set_state(State.LEVEL_CLEAR)
 		_refresh()
 		return
-	# Player status effects come first: poison bites, fire burns, a stun (from the enemy turn) costs the whole turn
-	if player.poisoned:
-		player.popup(tr("POPUP_POISON"), Color(0.5, 1.0, 0.4))
-		await _hurt_player(1, "-1")
-		if _player_dead():
-			await _game_over()
-			return
-	if player.burn > 0:
-		var burn := player.burn
-		player.burn = 0
-		player.popup(tr("POPUP_BURNING"), Color(1.0, 0.55, 0.2))
-		await _hurt_player(burn, "-%d" % burn, _burn_from_boss)
-		_burn_from_boss = false
-		if _player_dead():
-			await _game_over()
-			return
-	# Poison and burning don't count against the end-of-round heal (Ability.round_heal), so a quiet turn can
-	# still cure the poison
-	_damage_taken = 0
-	# Starting on hazardous terrain hurts, past any defence (and it does count against the heal)
-	var hazard := board.hazard_damage(player.tile_id) if new_turn else 0
-	if hazard > 0:
-		player.popup(tr("POPUP_HAZARD"), HAZARD_COLOR)
-		await _hurt_player(hazard, "-%d" % hazard)
-		if _player_dead():
-			await _game_over()
-			return
-	# A freeze (from a hit in the last round) slows this turn's movement
-	player.frozen = player.frozen_next
-	player.frozen_next = false
-	if player.stunned:
-		await _offer_stun_cure()
-	if _stun_blocks(player):
+	# Status effects come first, member by member: poison bites, fire burns, hazardous ground hurts. A stun (from the
+	# enemy turn) costs that member the turn
+	for member in living_party():
+		player = member
+		if player.poisoned:
+			player.popup(tr("POPUP_POISON"), Color(0.5, 1.0, 0.4))
+			await _hurt_player(1, "-1")
+			if _player_dead():
+				continue
+		if player.burn > 0:
+			var burn := player.burn
+			player.burn = 0
+			player.popup(tr("POPUP_BURNING"), Color(1.0, 0.55, 0.2))
+			await _hurt_player(burn, "-%d" % burn, _burn_from_boss)
+			if _player_dead():
+				continue
+		# Poison and burning don't count against the end-of-round heal (Ability.round_heal), so a quiet turn can
+		# still cure the poison
+		_damage_taken = 0
+		# Starting on hazardous terrain hurts, past any defence (and it does count against the heal)
+		var hazard := board.hazard_damage(player.tile_id) if new_turn else 0
+		if hazard > 0:
+			player.popup(tr("POPUP_HAZARD"), HAZARD_COLOR)
+			await _hurt_player(hazard, "-%d" % hazard)
+			if _player_dead():
+				continue
+		# A freeze (from a hit in the last round) slows this turn's movement
+		player.frozen = player.frozen_next
+		player.frozen_next = false
+		if player.stunned:
+			await _offer_stun_cure()
+			_stun_blocks(player)
+	_burn_from_boss = false
+	if party_dead():
+		await _game_over()
+		return
+	# Nobody can act: the turn is lost
+	if not party.any(can_act):
 		_set_state(State.ENEMY_TURN)
 		await get_tree().create_timer(Anim.t(0.5)).timeout
 		await _finish_turn()
 		return
+	if chosen and not can_act(chosen):
+		chosen = null
+	# Only one member can act: they're picked
+	var able := party.filter(can_act)
+	if chosen == null and able.size() == 1:
+		chosen = able[0]
+	player = _default_member()
 	_set_state(State.ROLL)
 	_refresh()
 	results = await dice_tray.roll(_pool(), _design())
@@ -321,7 +364,7 @@ func dice_value(dice: Array[int]) -> int:
 func move_context(sim: TurnState, dice: Array[int]) -> MoveContext:
 	var ctx := MoveContext.new(sim.player_tile, dice_value(dice), board.move_cost, player)
 	ctx.teleport = dice.size() > 0 and dice.all(_has_teleport)
-	ctx.ignored = sim.dead_enemies()
+	_add_party_to(ctx, sim)
 	for ability in abilities():
 		var budget := ctx.budget
 		var teleport := ctx.teleport
@@ -412,23 +455,58 @@ func attack_sum_text(ctx: AttackContext, dice: Array[int]) -> String:
 # ===========================================================================================================================================
 
 
-## Every ability in play: the character's, then each equipped item's.
+## The board for a movement search from [sim]: enemies the plan kills are gone, the other members stand where the plan
+## has them (their pieces themselves don't block, as they may have moved).
+func _add_party_to(ctx: MoveContext, sim: TurnState) -> void:
+	ctx.ignored = sim.dead_enemies()
+	for member in party:
+		if member != player:
+			ctx.ignored.append(member)
+	ctx.blocked.append_array(sim.other_tiles(player))
+
+
+## Every ability in play for the acting member: the character's, then each of their equipped items'.
 func abilities() -> Array[Ability]:
+	return abilities_of(player)
+
+
+## [member]'s abilities: the character's, then each of their equipped items'.
+func abilities_of(member: Player) -> Array[Ability]:
 	var result: Array[Ability] = []
-	if player.character:
-		result.append_array(player.character.abilities)
-	for item in SaveManager.run_data.equipped():
+	if member == null:
+		return result
+	if member.character:
+		result.append_array(member.character.abilities)
+	for item in SaveManager.run_data.equipped(member.member):
 		result.append_array(item.abilities)
 	return result
 
 
-## Every active ability (the ones the player chooses when to use), once each.
+## Every party member's abilities (the fallen included).
+func party_abilities() -> Array[Ability]:
+	var result: Array[Ability] = []
+	for member in party:
+		result.append_array(abilities_of(member))
+	return result
+
+
+## The acting member's actives (the abilities the player chooses when to use), once each.
 func actives() -> Array[Ability]:
 	var result: Array[Ability] = []
 	for ability in abilities():
 		if ability.active and not result.has(ability):
 			result.append(ability)
 	return result
+
+
+## The member who can use [ability]: the acting one if it's theirs, else the first living member who has it, or null.
+func ability_owner(ability: Ability) -> Player:
+	if player and not player.dead and abilities_of(player).has(ability):
+		return player
+	for member in living_party():
+		if abilities_of(member).has(ability):
+			return member
+	return null
 
 
 ## Actives used a particular way, e.g. Ability.Use.BLOCK.
@@ -440,7 +518,7 @@ func actives_of(use: Ability.Use) -> Array[Ability]:
 ## (charged).
 func new_uses() -> Dictionary:
 	var uses := {}
-	for ability in abilities():
+	for ability in party_abilities():
 		if ability.active:
 			uses[ability.id] = 1 if ability.charge_cost > 0 else uses.get(ability.id, 0) + ability.uses_per_level
 	return uses
@@ -483,8 +561,8 @@ func charge_preview(ability: Ability) -> int:
 
 
 func _active_by_id(id: StringName) -> Ability:
-	for ability in actives():
-		if ability.id == id:
+	for ability in party_abilities():
+		if ability.active and ability.id == id:
 			return ability
 	return null
 
@@ -518,7 +596,7 @@ func active_status(ability: Ability) -> String:
 	return tr("HUD_ABILITY_CHARGE") % [charge_preview(ability), ability.charge_cost]
 
 
-## What the player heals at the end of this round (Ability.round_heal).
+## What the acting member heals at the end of this round (Ability.round_heal).
 func _round_heal() -> int:
 	var total := 0
 	for ability in abilities():
@@ -526,25 +604,25 @@ func _round_heal() -> int:
 	return total
 
 
-## Miss chance multiplier for attacks on the player of the run [run] (its character and items).
-static func miss_scale_for(run: RunData) -> float:
+## Miss chance multiplier for attacks on party member [member] of the run [run] (their character and items).
+static func miss_scale_for(run: RunData, member: int = 0) -> float:
 	var scale := 1.0
-	var character: CharacterData = Database.get_content("characters", run.character_id)
 	var list: Array[Ability] = []
+	var character := run.character(member)
 	if character:
 		list.append_array(character.abilities)
-	for item in run.equipped():
+	for item in run.equipped(member):
 		list.append_array(item.abilities)
 	for ability in list:
 		scale *= ability.miss_chance_multiplier()
 	return scale
 
 
-## Applies the player's abilities to every enemy on the board (ranged enemies' range, say). Run whenever enemies may
+## Applies the party's abilities to every enemy on the board (ranged enemies' range, say). Run whenever enemies may
 ## have appeared (each turn, after summons).
 func _sync_enemies() -> void:
 	var change := 0
-	for ability in abilities():
+	for ability in party_abilities():
 		change += ability.enemy_range_change()
 	for enemy in board.get_enemies():
 		if enemy.range_reduction != -change:
@@ -715,10 +793,16 @@ func apply_incoming(ctx: AttackContext) -> void:
 		ability.modify_incoming_attack(ctx)
 
 
-## Ability button for [ability] while planning: arms / disarms an attack active, or adds an action active to the plan.
+## Ability button for [ability] while planning: picks the member it belongs to, then arms / disarms an attack active,
+## or adds an action active to the plan.
 func use_active(ability: Ability) -> void:
 	if state != State.PLAN:
 		return
+	var holder := ability_owner(ability)
+	if holder == null or not can_act(holder):
+		return
+	if holder != chosen:
+		choose(holder)
 	if ability.use == Ability.Use.ATTACK:
 		if _armed.has(ability):
 			_armed.erase(ability)
@@ -734,11 +818,14 @@ func use_active(ability: Ability) -> void:
 		_replan()
 	elif ability.use == Ability.Use.ACTION and _insert_state.uses.get(ability.id, 0) > 0:
 		_finish_edit()
-		actions.append(AbilityAction.new(ability))
+		var action := AbilityAction.new(ability)
+		action.actor = player
+		actions.append(action)
 		_replan()
 
 
-## Stunned at the start of a turn: offers an unused action active that removes stun, which saves the turn.
+## The acting member is stunned at the start of a turn: offers an unused action active of theirs that removes stun,
+## which saves their turn.
 func _offer_stun_cure() -> void:
 	_sync_uses()
 	for ability in actives_of(Ability.Use.ACTION):
@@ -750,7 +837,7 @@ func _offer_stun_cure() -> void:
 			return
 
 
-## Removes poison and/or stun from the player.
+## Removes poison and/or stun from the acting member.
 func cure_player(poison: bool, stun: bool) -> void:
 	var cured := false
 	if poison and player.poisoned:
@@ -793,8 +880,117 @@ func _has_charge(index: int) -> bool:
 	return results[index].face().has(Symbol.Type.CHARGE)
 
 
+## Unused this turn, and not the own die of a fallen member.
 func is_die_available(index: int) -> bool:
+	var holder := die_owner(index)
+	if holder and holder.dead:
+		return false
 	return not _end_state.used_dice.has(index) and not _auto_used.has(index) and not _spent.has(index)
+
+
+## The member whose own die is at pool [index], or null for a shared die.
+func die_owner(index: int) -> Player:
+	var member: int = _owners[index] if index < _owners.size() else -1
+	return party[member] if member >= 0 and member < party.size() else null
+
+
+# ===========================================================================================================================================
+# Party
+# ===========================================================================================================================================
+
+
+## Members still standing, in party order.
+func living_party() -> Array[Player]:
+	var living: Array[Player] = []
+	for member in party:
+		if is_instance_valid(member) and not member.dead:
+			living.append(member)
+	return living
+
+
+## True once every member is down: the run is lost.
+func party_dead() -> bool:
+	return living_party().is_empty()
+
+
+## True if [member] can plan and act this turn: alive and not stunned.
+func can_act(member: Player) -> bool:
+	return member != null and is_instance_valid(member) and not member.dead and not member.stunned
+
+
+## The member to act for when nobody has been picked: the chosen one, else the first who can act, else the first
+## still standing, else the first.
+func _default_member() -> Player:
+	if chosen and not chosen.dead:
+		return chosen
+	for member in party:
+		if can_act(member):
+			return member
+	var living := living_party()
+	if living.size() > 0:
+		return living[0]
+	return party[0] if party.size() > 0 else null
+
+
+## Picks [member] to plan for (null: nobody). Dice and actives picked for someone else are put down.
+func choose(member: Player) -> void:
+	if member != null and not can_act(member):
+		return
+	if member != chosen:
+		selected = selected.filter(func(i: int): return die_owner(i) == null or die_owner(i) == member)
+		_armed.clear()
+		_dashing = null
+	chosen = member
+	player = _default_member()
+	if state == State.PLAN and _end_state != null:
+		_replan()
+	else:
+		_refresh()
+
+
+## A portrait in the corner was pressed: picks that member (again: puts them down).
+func _portrait_pressed(member: int) -> void:
+	if state != State.PLAN or _rerolling or member >= party.size():
+		return
+	choose(null if chosen == party[member] else party[member])
+
+
+## The member an enemy goes for: of [candidates] (default: the living party), the one [enemy] can hit from where it
+## stands, else the nearest; ties go to the earlier member. Null if there's nobody.
+func target_for(enemy: Enemy, candidates: Array[Player] = []) -> Player:
+	if candidates.is_empty():
+		candidates = living_party()
+	var best: Player = null
+	var best_score := INF
+	for member in candidates:
+		var score := float(Hex.distance(Hex.coords(enemy.tile_id), Hex.coords(member.tile_id)))
+		if enemy.data.has_attack() and enemy.can_hit(member.tile_id):
+			score -= 1000.0
+		if score < best_score:
+			best = member
+			best_score = score
+	return best
+
+
+## Makes the member [enemy] goes for the acting one ([member player]), so everything that hits "the player" hits them.
+## Returns them, or null if the whole party is down.
+func aim(enemy: Enemy) -> Player:
+	var target := target_for(enemy)
+	if target:
+		player = target
+	return target
+
+
+## Like [method aim], but only a member [enemy] can hit from where it stands; null (and no change) if there's none.
+func aim_hittable(enemy: Enemy) -> Player:
+	var hittable: Array[Player] = []
+	for member in living_party():
+		if enemy.can_hit(member.tile_id):
+			hittable.append(member)
+	if hittable.is_empty():
+		return null
+	player = target_for(enemy, hittable)
+	return player
 
 
 # ===========================================================================================================================================
@@ -836,6 +1032,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("cancel") and (selected.size() > 0 or _editing or _armed.size() > 0 or _dashing):
 		get_viewport().set_input_as_handled()
 		_cancel()
+	elif event.is_action_pressed("cancel") and chosen:
+		get_viewport().set_input_as_handled()
+		choose(null)
 
 
 func _click_die(index: int) -> void:
@@ -849,6 +1048,21 @@ func _click_die(index: int) -> void:
 		elif result.face().is_blank():
 			_hint_note = tr("HINT_BLANK_FACE")
 			_refresh()
+		return
+	# A member's own die acts for them, so it picks them; a shared die needs a member picked first
+	var holder := die_owner(index)
+	if holder:
+		if not can_act(holder):
+			die.shake(dice_tray.camera.global_basis.x * 0.1 * dice_tray._scale)
+			_hint_note = tr("HINT_MEMBER_CANT_ACT") % holder.character.display_name
+			_refresh()
+			return
+		if holder != chosen:
+			choose(holder)
+	elif chosen == null:
+		die.shake(dice_tray.camera.global_basis.x * 0.1 * dice_tray._scale)
+		_hint_note = tr("HINT_CHOOSE_MEMBER_FIRST")
+		_refresh()
 		return
 	_dashing = null
 	if selected.has(index):
@@ -865,6 +1079,7 @@ func _click_tile(tile_id: int) -> void:
 	if _dashing:
 		if _reachable.has(tile_id):
 			var dash := DashAction.new(_dashing, tile_id)
+			dash.actor = player
 			_dashing = null
 			if _editing:
 				_finish_edit()
@@ -875,6 +1090,10 @@ func _click_tile(tile_id: int) -> void:
 		var piece := board.get_piece(tile_id)
 		if piece is Enemy:
 			enemy_inspected.emit(piece)
+		# Clicking a member (where they stand, or where the plan has them) picks them, or puts them down
+		var member := _member_at(tile_id)
+		if member and can_act(member):
+			choose(null if chosen == member else member)
 		return
 	var action: PlannedAction
 	match _selected_category():
@@ -886,6 +1105,7 @@ func _click_tile(tile_id: int) -> void:
 				action = AttackAction.new(selected, board.get_piece(tile_id), _armed)
 	if action == null:
 		return
+	action.actor = player
 	var index := _edit_index if _editing else actions.size()
 	if action is AttackAction:
 		_armed.clear()
@@ -897,6 +1117,14 @@ func _click_tile(tile_id: int) -> void:
 	else:
 		actions.append(action)
 	_replan()
+
+
+## The living member standing on [tile_id] now or at the end of the plan, or null.
+func _member_at(tile_id: int) -> Player:
+	for member in living_party():
+		if member.tile_id == tile_id or (_end_state and _end_state.tiles.get(member, -1) == tile_id):
+			return member
+	return null
 
 
 func _cancel() -> void:
@@ -935,6 +1163,11 @@ func edit(index: int) -> void:
 	_edit_index = index
 	_editing = actions[index]
 	actions.remove_at(index)
+	if _editing.actor and _editing.actor != chosen and can_act(_editing.actor):
+		chosen = _editing.actor
+		_armed.clear()
+		_dashing = null
+		player = chosen
 	selected = _editing.dice.duplicate()
 	_replan()
 
@@ -987,13 +1220,16 @@ func _resolve() -> void:
 	_retaliated.clear()
 	_played = 0
 	for action in actions:
-		# Stunned during the plan (e.g. by a retaliation): the rest of it is lost
-		if _stun_blocks(player):
+		player = action.actor if action.actor else _default_member()
+		# Fallen, or stunned during the plan (e.g. by a retaliation): the rest of the member's plan is lost
+		if player.dead:
+			pass
+		elif _stun_blocks(player):
 			await get_tree().create_timer(Anim.t(0.4)).timeout
 		else:
 			await action.resolve(self)
 			await _settle_ripostes()
-			if _player_dead():
+			if party_dead():
 				await _game_over()
 				return
 		_played += 1
@@ -1005,25 +1241,23 @@ func _resolve() -> void:
 ## ability that heals rounds without damage), next turn.
 func _finish_turn() -> void:
 	# A stun lasts until the end of the stunned piece's own turn, a freeze until the end of the turn it slowed
-	player.stunned = false
-	player.frozen = false
+	for member in party:
+		member.stunned = false
+		member.frozen = false
 	if board.get_enemies(true).is_empty():
 		await _clear_level()
 		return
-	# Unused defence dice are held for the enemy turn; everything else is discarded (all of it if the enemies already
-	# had their turn this round)
+	# Unused defence dice are held for the enemy turn; everything else is discarded
+	var held := _held_dice(true)
 	var discarded: Array[int] = []
 	for result in results:
-		if _enemies_acted or not _held_dice().has(result.index):
+		if not held.has(result.index):
 			discarded.append(result.index)
 	await dice_tray.discard(discarded)
 	_set_state(State.ENEMY_TURN)
 	_refresh()
-	if _enemies_acted:
-		await _end_round()
-	else:
-		await _enemy_turn()
-	if _player_dead():
+	await _enemy_turn()
+	if party_dead():
 		await _game_over()
 		return
 	# The last enemies fell in their own turn (a riposte, poison, hazards)
@@ -1034,33 +1268,49 @@ func _finish_turn() -> void:
 	_gain_charge()
 	_refresh_controls()
 	await dice_tray.clear()
-	var heal := _round_heal()
-	if heal > 0:
-		await heal_player(heal)
+	for member in living_party():
+		player = member
+		var heal := _round_heal()
+		if heal > 0:
+			await heal_player(heal)
 	start_turn()
 
 
-## The last enemy is gone: the player's frozen / burning state ends, poison is cured and health is fully restored.
+## The last enemy is gone: frozen / burning states end, poison is cured and health is fully restored; fallen members
+## come back with half their health (rounded up).
 func _clear_level() -> void:
-	player.frozen_next = false
-	player.burn = 0
 	board.clear_warnings()
 	await dice_tray.clear()
-	await _restore_player()
+	var run := SaveManager.run_data
+	for member in party:
+		member.frozen_next = false
+		member.burn = 0
+		player = member
+		if member.dead:
+			run.set_health(member.member, ceili(run.max_health(member.member) / 2.0))
+			await member.revive()
+			member.popup(tr("POPUP_REVIVED"), Color(0.75, 0.9, 1.0))
+		else:
+			await _restore_player()
+	chosen = null
+	player = _default_member()
 	_set_state(State.LEVEL_CLEAR)
 	_refresh()
 
 
-## Restores [amount] HP (up to max). If poisoned, the heal cures the poison instead.
+## Restores [amount] HP (up to max) to the acting member. If poisoned, the heal cures the poison instead.
 func heal_player(amount: int) -> void:
 	var run := SaveManager.run_data
+	var member := player.member
+	if player.dead:
+		return
 	if player.poisoned:
 		# Curing poison takes the place of the heal
 		player.poisoned = false
 		player.popup(tr("POPUP_CURED"), Color(0.5, 1.0, 0.4))
-	elif run.health < run.max_health:
-		var healed := mini(amount, run.max_health - run.health)
-		run.health += healed
+	elif run.health(member) < run.max_health(member):
+		var healed := mini(amount, run.max_health(member) - run.health(member))
+		run.set_health(member, run.health(member) + healed)
 		run.count(&"healed", healed)
 		player.popup("+%d" % amount, Color(0.4, 1.0, 0.45))
 	else:
@@ -1068,41 +1318,56 @@ func heal_player(amount: int) -> void:
 	await get_tree().create_timer(Anim.t(0.4)).timeout
 
 
-## Full health and no poison (level clear). Counts as healing.
+## Full health and no poison for the acting member (level clear). Counts as healing.
 func _restore_player() -> void:
 	var run := SaveManager.run_data
-	var healed := run.max_health - run.health
+	var healed := run.max_health(player.member) - run.health(player.member)
 	if not player.poisoned and healed <= 0:
 		return
 	if player.poisoned:
 		player.poisoned = false
 		player.popup(tr("POPUP_CURED"), Color(0.5, 1.0, 0.4))
 	if healed > 0:
-		run.health = run.max_health
+		run.set_health(player.member, run.max_health(player.member))
 		run.count(&"healed", healed)
 		player.popup("+%d" % healed, Color(0.4, 1.0, 0.45))
 	await get_tree().create_timer(Anim.t(0.4)).timeout
 
 
-## Unblocked damage to the player, offering a last stand if it would kill them. Returns true if it landed. [from_boss]:
-## the damage came from a boss (tracked for an unlock challenge).
+## Unblocked damage to the acting member, offering a last stand if it would kill them. Returns true if it landed. At
+## 0 health they fall and become a ghost. [from_boss]: the damage came from a boss (tracked for an unlock challenge).
 func _hurt_player(damage: int, text: String, from_boss: bool = false) -> bool:
+	if player.dead:
+		return false
+	var run := SaveManager.run_data
 	_damage_taken += damage
-	if damage >= SaveManager.run_data.health and await _last_stand():
+	if damage >= run.health(player.member) and await _last_stand():
 		player.popup(tr("POPUP_SACRIFICED"), Color(1.0, 0.6, 0.3))
 		return false
 	if from_boss:
-		SaveManager.run_data.count(&"boss_damage", damage)
+		run.count(&"boss_damage", damage)
 	player.hurt()
 	player.popup(text, Color(1, 0.3, 0.25))
-	var run := SaveManager.run_data
-	run.health = maxi(run.health - damage, 0)
+	run.set_health(player.member, run.health(player.member) - damage)
 	run.damage_received += damage
+	if run.health(player.member) <= 0:
+		await _fall(player)
 	return true
 
 
+## [member] is down: they become a ghost where they stand. Their planned actions and own die are lost; if they were
+## picked, nobody is.
+func _fall(member: Player) -> void:
+	member.popup(tr("POPUP_FALLEN") % member.character.display_name, Color(0.75, 0.75, 0.85))
+	await member.become_ghost()
+	if chosen == member:
+		chosen = null
+	_refresh()
+
+
+## True if the acting member is down.
 func _player_dead() -> bool:
-	return SaveManager.run_data.health <= 0
+	return player == null or player.dead
 
 
 func _game_over() -> void:
@@ -1195,11 +1460,10 @@ func resolve_attack(enemy: Enemy, dice: Array[int], wanted: Array[Ability]) -> v
 	await get_tree().create_timer(Anim.t(0.25)).timeout
 
 
-## False if [enemy] has no attack at all, or already attacked this round in a turn taken before the player's, so it has
-## nothing left to strike back with, or it's under water, or it needs an attack to strike back and has none left
+## False if [enemy] has no attack at all, or it's under water, or it needs an attack to strike back and has none left
 ## ([member EnemyData.retaliation_needs_attack]). (Stun is checked separately.)
 func can_retaliate(enemy: Enemy) -> bool:
-	return enemy.data.has_attack() and not _attacked_first.has(enemy) and not enemy.submerged and has_attack_to_strike_back(enemy, _retaliated)
+	return enemy.data.has_attack() and not enemy.submerged and has_attack_to_strike_back(enemy, _retaliated)
 
 
 ## False if [enemy] spends an attack to strike back ([member EnemyData.retaliation_needs_attack]) and [retaliated]
@@ -1218,13 +1482,15 @@ func _strike_back(enemy: Enemy) -> bool:
 	return attacked
 
 
-## [enemy] attacks the player if it can hit them. The roll is shown in the turn plan and the player may block
+## [enemy] attacks the acting member if it can hit them. The roll is shown in the turn plan and the player may block
 ## with held defence dice. Returns true if it attacked.
 func enemy_attack(enemy: Enemy) -> bool:
-	if enemy.is_dead() or not enemy.data.has_attack() or not enemy.can_hit(player.tile_id):
+	if enemy.is_dead() or _player_dead() or not enemy.data.has_attack() or not enemy.can_hit(player.tile_id):
 		return false
 	var ctx := AttackContext.roll_enemy(enemy, player, 0, _miss_scale())
 	await hit_player(enemy, ctx)
+	if not is_instance_valid(enemy):
+		return true
 	if enemy.data.pull > 0 and landed(ctx) and not enemy.is_dead():
 		await push(player, away_offset(Hex.coords(player.tile_id), Hex.coords(enemy.tile_id)), enemy.data.pull)
 	return true
@@ -1252,8 +1518,6 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 	if _riposted.has(enemy) and enemy.is_dead():
 		ctx.negated = true
 		return
-	if _enemies_acted and state == State.ENEMY_TURN and not _striking_back and not _attacked_first.has(enemy):
-		_attacked_first.append(enemy)
 	apply_incoming(ctx)
 	# A ranged attack draws its arc first and keeps it up through the block decision
 	var arc: AttackArc = null
@@ -1313,19 +1577,19 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 
 
 ## A redirected hit of [damage] lands on [target] (its defence soaks it), as the player's attack: kills give gold.
+## Like a riposte, its death and reaction wait for [method _settle_ripostes]: the target may be the attacker itself,
+## still in the middle of its attack, or a boss whose minion is attacking.
 func _redirect_hit(target: Enemy, damage: int) -> void:
 	if not is_instance_valid(target) or target.is_dead():
 		return
 	var arc := await board.show_attack_arc(player, target)
 	await player.lunge(target.position)
-	var before: Dictionary[Enemy, Vector2i] = { target: Vector2i(target.hp, target.shield) }
+	if not _riposted.has(target):
+		_riposted[target] = Vector2i(target.hp, target.shield)
 	_damage_enemy(target, damage)
 	SaveManager.run_data.count(&"redirect")
 	if arc:
 		arc.fade_out()
-	if target.is_dead():
-		await _kill([target])
-	await _react_to_damage(before)
 
 
 ## A riposte returns [damage] to [attacker] as the player's hit (its defence soaks it). How it reacts, and its death,
@@ -1390,10 +1654,11 @@ func _apply_hit_effects(enemy: Enemy, damage: int) -> void:
 ## Turn plan entry for a resolved enemy attack.
 func _attack_log(enemy: Enemy, ctx: AttackContext) -> Array:
 	var name := enemy.data.display_name + (" (%s)" % ctx.source_note if ctx.source_note != "" else "")
+	var victim := player.character.display_name
 	if ctx.miss:
-		return [tr("LOG_MISSED_YOU") % name, ""]
+		return [tr("LOG_MISSED_MEMBER") % [name, victim], ""]
 	var rolled := ctx.raw()
-	var line := (tr("LOG_CRIT_HIT_YOU") if ctx.crit else tr("LOG_HIT_YOU")) % [name, rolled]
+	var line := (tr("LOG_CRIT_HIT_MEMBER") if ctx.crit else tr("LOG_HIT_MEMBER")) % [name, victim, rolled]
 	if ctx.negated and not _redirect_to.is_empty():
 		var names: PackedStringArray = []
 		for target in _redirect_to:
@@ -1424,7 +1689,7 @@ func resolve_ability(ability: Ability) -> void:
 func dash_context(sim: TurnState, ability: DashAbility) -> MoveContext:
 	var ctx := MoveContext.new(sim.player_tile, ability.reach, board.move_cost, player)
 	ctx.teleport = true
-	ctx.ignored = sim.dead_enemies()
+	_add_party_to(ctx, sim)
 	return ctx
 
 
@@ -1577,16 +1842,21 @@ func _line_direction(tile_id: int, line: Array[int]) -> Vector2i:
 	return (Hex.coords(line[at + 1]) - cell) if at + 1 < line.size() else (cell - Hex.coords(line[at - 1]))
 
 
-## Lethal hit: offer to sacrifice a die from the pool instead, once per level. Returns true if one was sacrificed. A die
-## sacrificed from this turn's roll also leaves the row.
+## Lethal hit: offer to sacrifice a die from the pool instead, once per level. Members' own dice can't be sacrificed.
+## Returns true if one was sacrificed. A die sacrificed from this turn's roll also leaves the row.
 func _last_stand() -> bool:
 	var run := SaveManager.run_data
-	# The pool can't be emptied
-	if _sacrificed or run.dice.size() <= 1:
+	var removable := run.removable_dice()
+	# The pool can't be emptied of shared dice
+	if _sacrificed or removable.size() <= 1:
 		return false
-	var index := await sacrifice_dialog.ask(run.pool_types())
-	if index < 0:
+	var types: Array[DieType] = []
+	for i in removable:
+		types.append(run.die_type(i))
+	var pick := await sacrifice_dialog.ask(types)
+	if pick < 0:
 		return false
+	var index := removable[pick]
 	_sacrificed = true
 	run.remove_die(index)
 	if debug_pool.is_empty() and dice_tray.get_die(index):
@@ -1603,59 +1873,63 @@ func _last_stand() -> bool:
 ## The enemies' turn at the end of the round: [method _enemy_phase], then [method _end_round].
 func _enemy_turn() -> void:
 	await _enemy_phase()
-	if _player_dead():
+	if party_dead():
 		return
 	await _end_round()
 
 
-## The "enemies go first" button was pressed: only possible while nothing is planned.
-func _enemies_first_pressed() -> void:
-	if state != State.PLAN or _rerolling or not actions.is_empty() or _editing or _enemies_acted:
-		return
-	selected.clear()
-	_armed.clear()
-	_dashing = null
-	if await _enemies_go_first():
-		_set_state(State.PLAN)
-		_replan()
-
-
-## Shows the round controls beside the dice row while a level is being fought: the character's abilities on the left
-## (passives first), "enemies go first" on the right, and the equipped items in a column on the side away from the turn
-## plan (kept up once the level is cleared too). They stay up all round and are greyed out while they can't be used.
+## Shows the round controls in the bottom corners while a level is being fought, one corner per member (the first on the
+## left): their portrait at the edge, then their passives, then their actives, with their equipped items in a row above
+## (kept up once the level is cleared too). They stay up all round and are greyed out while they can't be used.
 func _refresh_controls() -> void:
-	if _ability_bar == null:
+	if _ability_bars.is_empty():
 		return
-	if state == State.IDLE or state == State.GAME_OVER or not is_instance_valid(player):
-		_order_prompt.hide_button()
-		_ability_bar.hide_bar()
-		_equipment_bar.hide_bar()
-		return
-	_equipment_bar.set_items(_equipment_entries())
-	_equipment_bar.show_bar()
-	if state == State.LEVEL_CLEAR:
-		_order_prompt.hide_button()
-		_ability_bar.hide_bar()
-		return
-	_order_prompt.show_button(state == State.PLAN and _end_state != null and not _rerolling and actions.is_empty() and not _editing \
-			and not _enemies_acted)
-	var entries: Array[Dictionary] = []
-	if player.character:
-		for ability in player.character.abilities:
-			if not ability.active:
-				entries.append(_passive_entry(ability))
-		for ability in player.character.abilities:
-			if ability.active:
-				entries.append(_ability_entry(ability))
-	_ability_bar.set_abilities(entries)
-	_ability_bar.show_bar()
+	var shown := not (state == State.IDLE or state == State.GAME_OVER or party.is_empty())
+	for i in _ability_bars.size():
+		var bar := _ability_bars[i]
+		var items := _equipment_bars[i]
+		if not shown or i >= party.size() or not is_instance_valid(party[i]):
+			bar.hide_bar()
+			items.hide_bar()
+			continue
+		var member := party[i]
+		items.set_items(_equipment_entries(member))
+		items.show_bar()
+		var entries: Array[Dictionary] = []
+		if member.character and state != State.LEVEL_CLEAR:
+			for ability in member.character.abilities:
+				if not ability.active:
+					entries.append(_passive_entry(ability))
+			for ability in member.character.abilities:
+				if ability.active:
+					entries.append(_ability_entry(ability, member))
+		bar.set_member(_portrait_entry(member))
+		bar.set_abilities(entries)
+		bar.show_bar()
 
 
-## [EquipmentBar] entries, one per equipped item: its active's entry (if it has one) in the item's name, icon and
-## rarity colour, else a passive entry.
-func _equipment_entries() -> Array[Dictionary]:
+## [AbilityBar] portrait for [member]: their character, lit while picked, faded while fallen.
+func _portrait_entry(member: Player) -> Dictionary:
+	var run := SaveManager.run_data
+	var status := tr("HUD_MEMBER_FALLEN") if member.dead else tr("TIP_HEALTH_MEMBER") % [run.health(member.member), run.max_health(member.member)]
+	var rows: Array[Dictionary] = [InfoPanel.row(member.character.texture, Color.WHITE, status)]
+	if not member.dead:
+		rows.append(InfoPanel.row(member.character.texture, CircleButton.HIGHLIGHT, tr("TIP_PICK_MEMBER")))
+	return {
+		"icon": member.character.texture,
+		"title": member.character.display_name,
+		"rows": rows,
+		"enabled": state == State.PLAN and not _rerolling and can_act(member),
+		"highlighted": member == chosen,
+		"faded": member.dead,
+	}
+
+
+## [EquipmentBar] entries for [member], one per equipped item: its active's entry (if it has one) in the item's name,
+## icon and rarity colour, else a passive entry.
+func _equipment_entries(member: Player) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
-	for item in SaveManager.run_data.equipped():
+	for item in SaveManager.run_data.equipped(member.member):
 		var active: Ability = null
 		for ability in item.abilities:
 			if ability.active:
@@ -1663,7 +1937,7 @@ func _equipment_entries() -> Array[Dictionary]:
 				break
 		var entry: Dictionary
 		if active:
-			entry = _ability_entry(active)
+			entry = _ability_entry(active, member)
 			entry.title = tr("TIP_ABILITY_TITLE") % [item.display_name, active_status(active)]
 			var rows: Array[Dictionary] = item.info_rows()
 			rows.append(InfoPanel.row(item.get_icon(), CircleButton.HIGHLIGHT, tr(USE_HINTS[active.use])))
@@ -1694,14 +1968,15 @@ func _passive_entry(ability: Ability) -> Dictionary:
 	}
 
 
-## [AbilityBar] / [EquipmentBar] entry for an active: block actives can be used while the block prompt offers them, the
-## rest while planning. Its recharge ring shows the uses left of the level's total, or for a charge active its charge
-## (as [method charge_preview]), with the charge still needed on the badge.
-func _ability_entry(ability: Ability) -> Dictionary:
+## [AbilityBar] / [EquipmentBar] entry for [member]'s active: block actives can be used while the block prompt offers
+## them (to the member being hit), the rest while planning. Its recharge ring shows the uses left of the level's total,
+## or for a charge active its charge (as [method charge_preview]), with the charge still needed on the badge.
+func _ability_entry(ability: Ability, member: Player) -> Dictionary:
 	var left: int = uses_preview().get(ability.id, 0)
-	var armed := _armed.has(ability) or _dashing == ability
-	var offered := _blocking != null and _block_offer.has(ability)
-	var enabled := offered if ability.use == Ability.Use.BLOCK else state == State.PLAN and not _rerolling and (left > 0 or armed)
+	var mine := member == chosen or (_blocking != null and member == player)
+	var armed := mine and (_armed.has(ability) or _dashing == ability)
+	var offered := _blocking != null and member == player and _block_offer.has(ability)
+	var enabled := offered if ability.use == Ability.Use.BLOCK else state == State.PLAN and not _rerolling and can_act(member) and (left > 0 or armed)
 	# Uses left for items, charge still needed for a charge active that isn't ready
 	var badge := ""
 	var progress := 1.0
@@ -1741,37 +2016,12 @@ func _ability_pressed(ability: Ability) -> void:
 		use_active(ability)
 
 
-## The player let the enemies go first: they take their turn now, with the dice just rolled held to block. Those that
-## attack can't retaliate this round, and there is no enemy turn after the player's. Returns false if the round ended
-## here (the player died or lost the turn to a stun, or the level cleared).
-func _enemies_go_first() -> bool:
-	_enemies_acted = true
-	_enemy_log.clear()
-	_set_state(State.ENEMY_TURN)
-	_refresh()
-	await _enemy_phase()
-	if _player_dead():
-		await _game_over()
-		return false
-	if board.get_enemies(true).is_empty():
-		await _clear_level()
-		return false
-	_enemy_log.clear()
-	# Stunned by the enemies' blows: the turn is lost before it starts
-	if player.stunned:
-		await _offer_stun_cure()
-	if _stun_blocks(player):
-		await get_tree().create_timer(Anim.t(0.5)).timeout
-		await _finish_turn()
-		return false
-	return true
-
-
-## Poison bites, then each living enemy, nearest first: move (Gloomhaven rules), then attack unless it struck back this
-## turn - or whatever its boss behaviour does instead. Stunned enemies lose their turn, and their stuns end with it.
+## Poison bites, then each living enemy, nearest the party first: move (Gloomhaven rules), then attack unless it struck
+## back this turn - or whatever its boss behaviour does instead. Each goes for one member ([method aim]). Stunned enemies
+## lose their turn, and their stuns end with it.
 func _enemy_phase() -> void:
 	await _poison_tick()
-	if _player_dead():
+	if party_dead():
 		return
 	for enemy in _enemy_order():
 		if not is_instance_valid(enemy) or enemy.is_dead():
@@ -1784,12 +2034,14 @@ func _enemy_phase() -> void:
 			continue
 		if enemy.resting:
 			continue
+		if aim(enemy) == null:
+			return
 		if enemy.data.behaviour:
 			await enemy.data.behaviour.take_turn(self, enemy)
 		else:
 			await standard_enemy_turn(enemy)
 		await _settle_ripostes()
-		if _player_dead():
+		if party_dead():
 			return
 		await get_tree().create_timer(Anim.t(0.15)).timeout
 
@@ -1807,19 +2059,21 @@ func _end_round() -> void:
 	await board.tick_terrain()
 
 
-## The usual enemy turn: move into position (Gloomhaven rules), then attack.
+## The usual enemy turn: move into position (Gloomhaven rules) to attack the member it goes for, then attack.
 func standard_enemy_turn(enemy: Enemy) -> void:
+	if aim(enemy) == null:
+		return
 	var path := EnemyAI.find_path(enemy, board, player.tile_id)
 	if path.size() > 0:
 		await enemy.move_along(path)
 	await enemy_strikes(enemy)
 
 
-## The enemy's attacks for its turn ([member EnemyData.attacks_per_turn], each blocked separately) if the player is in
-## reach - see [method strikes_left].
+## The enemy's attacks for its turn ([member EnemyData.attacks_per_turn], each blocked separately) on whichever member
+## is in reach - see [method strikes_left].
 func enemy_strikes(enemy: Enemy) -> void:
 	for i in strikes_left(enemy):
-		if _player_dead() or enemy.is_dead() or enemy.submerged or not enemy.can_hit(player.tile_id):
+		if party_dead() or not is_instance_valid(enemy) or enemy.is_dead() or enemy.submerged or aim_hittable(enemy) == null:
 			return
 		await enemy_attack(enemy)
 
@@ -1880,10 +2134,17 @@ func enemy_throw(enemy: Enemy, reach: int) -> bool:
 	return true
 
 
-## A follow-up blow of [damage] from [enemy] (rolled like any attack, blockable) if the player stands next to it.
+## A follow-up blow of [damage] from [enemy] (rolled like any attack, blockable) on a member standing next to it.
 func enemy_follow_up(enemy: Enemy, damage: int) -> void:
-	if _player_dead() or enemy.is_dead() or Hex.distance(Hex.coords(enemy.tile_id), Hex.coords(player.tile_id)) != 1:
+	if enemy.is_dead():
 		return
+	var beside: Array[Player] = []
+	for member in living_party():
+		if Hex.distance(Hex.coords(enemy.tile_id), Hex.coords(member.tile_id)) == 1:
+			beside.append(member)
+	if beside.is_empty():
+		return
+	player = target_for(enemy, beside)
 	var ctx := AttackContext.roll_enemy(enemy, player, 0, _miss_scale(), damage)
 	ctx.source_note = tr("NOTE_FOLLOW_UP")
 	await hit_player(enemy, ctx)
@@ -1990,6 +2251,7 @@ static func kill_gold(data: EnemyData) -> int:
 	return roundi(data.gold * (1.0 + GOLD_PER_DEPTH * maxi(SaveManager.run_data.path.size() - 1, 0)))
 
 
+## Gold and counts for a kill by the party; the acting member gets the popup.
 func _reward_kill(enemy: Enemy) -> void:
 	var run := SaveManager.run_data
 	var gold := kill_gold(enemy.data)
@@ -2002,25 +2264,38 @@ func _reward_kill(enemy: Enemy) -> void:
 		run.bosses_defeated += 1
 		run.count(StringName("boss_defeated:%s" % enemy.base.id))
 		# Down to the last health point after a last stand on this level
-		if run.health == 1 and _sacrificed:
+		if run.health(player.member) == 1 and _sacrificed:
 			run.count(&"clutch_boss_kill")
 	player.popup(tr("POPUP_GOLD") % gold, Color(1.0, 0.85, 0.3))
 
 
-## Turn order: nearest to the player first (sortable, so initiative can be added later).
+## Turn order: nearest to the party first (sortable, so initiative can be added later).
 func _enemy_order() -> Array[Enemy]:
 	var order := board.get_enemies(true)
-	var from := Hex.coords(player.tile_id)
-	order.sort_custom(func(a: Enemy, b: Enemy): return Hex.distance(Hex.coords(a.tile_id), from) < Hex.distance(Hex.coords(b.tile_id), from))
+	var tiles: Array[int] = []
+	for member in living_party():
+		tiles.append(member.tile_id)
+	order.sort_custom(func(a: Enemy, b: Enemy): return _distance_to(a.tile_id, tiles) < _distance_to(b.tile_id, tiles))
 	return order
 
 
-## Unused defence dice still in the row.
-func _held_dice() -> Array[int]:
+## Hex distance from [tile_id] to the nearest of [tiles] (a large number if there are none).
+static func _distance_to(tile_id: int, tiles: Array[int]) -> int:
+	var nearest := 9999
+	for other in tiles:
+		nearest = mini(nearest, Hex.distance(Hex.coords(tile_id), Hex.coords(other)))
+	return nearest
+
+
+## Unused defence dice still in the row that can block for the acting member: the shared ones and their own.
+## [any_member]: those of every living member.
+func _held_dice(any_member: bool = false) -> Array[int]:
 	var held: Array[int] = []
 	for result in results:
 		if is_die_available(result.index) and result.category() == DieFace.Category.DEFENCE:
-			held.append(result.index)
+			var holder := die_owner(result.index)
+			if holder == null or holder == player or any_member:
+				held.append(result.index)
 	return held
 
 
@@ -2040,10 +2315,12 @@ func _choose_block(enemy: Enemy, damage: int, log_index: int, pierce: int = 0) -
 		_block_selected.clear()
 		_block_with = null
 		_block_offer = _block_actives(enemy)
-		_enemy_log[log_index] = [tr("LOG_HITS_YOU") % [enemy.data.display_name, damage], tr("LOG_BLOCK_OR_TAKE")]
+		_enemy_log[log_index] = [tr("LOG_HITS_MEMBER") % [enemy.data.display_name, player.character.display_name, damage], tr("LOG_BLOCK_OR_TAKE")]
 		_refresh()
 		enemy.popup("!", Color(1.0, 0.6, 0.2))
-		block_prompt.show_prompt(enemy.data.display_name, damage, _block_offer.map(func(a: Ability): return a.display_name))
+		player.popup("!", Color(1.0, 0.6, 0.2))
+		var offer_names := _block_offer.map(func(a: Ability): return a.display_name)
+		block_prompt.show_prompt(enemy.data.display_name, damage, offer_names, player.character.display_name)
 		await _block_confirmed
 		chosen = _block_selected.duplicate()
 		_blocking = null
@@ -2081,7 +2358,7 @@ func _block_actives(_enemy: Enemy) -> Array[Ability]:
 			and (not a.redirects() or redirect_targets().size() > 0))
 
 
-## Enemies a redirected hit can be sent to: those next to the player.
+## Enemies a redirected hit can be sent to: those next to the member being hit.
 func redirect_targets() -> Array[Enemy]:
 	var targets: Array[Enemy] = []
 	for enemy in board.get_enemies():
@@ -2170,7 +2447,7 @@ func charge(boss: Enemy, path: Array[int], drag: int = 1) -> void:
 		if pinned:
 			piece.popup(tr("POPUP_PINNED"), PIN_COLOR)
 		await _hit_piece(boss, tile_id, boss.data.attack + (PIN_BONUS if pinned else 0), tr("NOTE_PINNED") if pinned else tr("NOTE_CHARGE"))
-		if pinned or not is_instance_valid(piece) or piece != board.get_piece(tile_id) or _player_dead() or (piece is Enemy and (piece as Enemy).is_dead()):
+		if pinned or not is_instance_valid(piece) or piece != board.get_piece(tile_id) or party_dead() or (piece is Enemy and (piece as Enemy).is_dead()):
 			return
 		var steps := clampi(path.size() - 1 - path.find(tile_id), 1, drag)
 		if await knock_aside(piece, line) and steps > 1:
@@ -2187,7 +2464,7 @@ func flame_burst(boss: Enemy, reach: int, damage: int) -> void:
 	for tile_id in tiles:
 		board.spawn_terrain_effect(tile_id)
 	for tile_id in tiles:
-		if _player_dead():
+		if party_dead():
 			break
 		await _hit_piece(boss, tile_id, damage, tr("NOTE_FLAMES"))
 	board.clear_highlights()
@@ -2224,7 +2501,7 @@ func avalanche(boss: Enemy, damage: int) -> void:
 	for tile_id in tiles:
 		board.spawn_terrain_effect(tile_id)
 	for tile_id in tiles:
-		if _player_dead():
+		if party_dead():
 			break
 		await _hit_piece(boss, tile_id, damage, tr("NOTE_AVALANCHE"))
 
@@ -2240,7 +2517,7 @@ func blast(bomber: Enemy, damage: int) -> void:
 		board.spawn_terrain_effect(tile_id)
 	await get_tree().create_timer(Anim.t(0.4)).timeout
 	for tile_id in tiles:
-		if _player_dead():
+		if party_dead():
 			break
 		await _hit_piece(bomber, tile_id, damage, tr("NOTE_BLAST"))
 	board.clear_highlights()
@@ -2253,10 +2530,11 @@ func self_destruct(enemy: Enemy) -> void:
 	await _kill([enemy], false)
 
 
-## An attack of [damage] by [attacker] on whatever stands on [tile_id]: the player (who may block) or another enemy.
+## An attack of [damage] by [attacker] on whatever stands on [tile_id]: a party member (who may block) or another enemy.
 func _hit_piece(attacker: Enemy, tile_id: int, damage: int, note: String) -> void:
 	var piece := board.get_piece(tile_id)
-	if piece == player:
+	if piece is Player and not (piece as Player).dead:
+		player = piece as Player
 		var ctx := AttackContext.new(attacker, player, damage, 0)
 		ctx.source_note = note
 		await hit_player(attacker, ctx, false)
@@ -2329,25 +2607,34 @@ func _replan() -> void:
 	_hint_note = ""
 	_plan_version += 1
 	_sync_uses()
-	var sim := TurnState.new(player.tile_id, board.get_enemies())
+	var sim := TurnState.new(living_party(), board.get_enemies())
 	sim.uses = _uses.duplicate()
 	var valid: Array[PlannedAction] = []
 	_insert_state = null
 	for i in actions.size():
 		if i == insert_at:
 			_insert_state = sim.copy()
-		if actions[i].simulate(sim, self):
-			valid.append(actions[i])
+		var action := actions[i]
+		# A fallen member's actions drop out
+		if action.actor == null or not can_act(action.actor):
+			continue
+		player = action.actor
+		sim.actor = player
+		if action.simulate(sim, self):
+			valid.append(action)
 	actions = valid
+	player = _default_member()
+	sim.actor = player
 	_end_state = sim
 	if _insert_state == null:
 		_insert_state = sim.copy()
+	_insert_state.actor = player
 	if _editing:
 		# The edited action's dice are free to re-use while it's out of the list
 		_edit_index = mini(_edit_index, actions.size())
 
-	# Selected dice must still be free
-	selected = selected.filter(func(i: int): return is_die_available(i))
+	# Selected dice must still be free, and shared or the picked member's own
+	selected = selected.filter(func(i: int): return is_die_available(i) and chosen != null and (die_owner(i) == null or die_owner(i) == chosen))
 	_move_ctx = null
 	_reachable.clear()
 	_targets.clear()
@@ -2403,16 +2690,19 @@ func _apply_buffs(fresh: Array[DieResult]) -> void:
 				dice_tray.get_die(result.index).set_face_display(result.face_index, result.display_face())
 		buff_die.set_state(Die3D.State.USED)
 		await get_tree().create_timer(Anim.t(0.25)).timeout
-	# Passive abilities that change rolled dice (e.g. +1 to every defence die)
-	for ability in abilities():
-		var changed := false
-		for result in fresh:
-			if not _auto_used.has(result.index) and ability.modify_result(result):
-				dice_tray.get_die(result.index).set_face_display(result.face_index, result.display_face())
-				changed = true
-		if changed:
-			player.popup(ability.display_name, Color(1.0, 0.85, 0.4))
-			await get_tree().create_timer(Anim.t(0.3)).timeout
+	# Passive abilities that change rolled dice (e.g. +1 to every defence die): every member's, on the shared dice and
+	# the member's own
+	for member in living_party():
+		for ability in abilities_of(member):
+			var changed := false
+			for result in fresh:
+				var holder := die_owner(result.index)
+				if (holder == null or holder == member) and not _auto_used.has(result.index) and ability.modify_result(result):
+					dice_tray.get_die(result.index).set_face_display(result.face_index, result.display_face())
+					changed = true
+			if changed:
+				member.popup(ability.display_name, Color(1.0, 0.85, 0.4))
+				await get_tree().create_timer(Anim.t(0.3)).timeout
 
 
 ## Adds [buff]'s +1 to [result] if it applies (another numeric die of its category with room to grow). True if it did.
@@ -2431,7 +2721,7 @@ func _buff(buff: DieResult, result: DieResult) -> bool:
 ## Re-rolls a turn starts with: [constant REROLLS_PER_TURN] plus whatever abilities add.
 func rerolls_per_turn() -> int:
 	var total := REROLLS_PER_TURN
-	for ability in abilities():
+	for ability in party_abilities():
 		total += ability.extra_rerolls()
 	return total
 
@@ -2525,8 +2815,9 @@ func _end_reroll_phase() -> void:
 	_replan()
 
 
-## Each heal die in the row heals the player by its value (or cures their poison, see [method heal_player]) and is used
-## up. Only once the re-roll is over, so heal dice can still be re-rolled.
+## Each heal die in the row heals by its value (or cures poison, see [method heal_player]) and is used up: a member's
+## own die heals them, a shared one the member missing the most health. Only once the re-roll is over, so heal dice can
+## still be re-rolled.
 func _apply_heals() -> void:
 	var heals: Array[DieResult] = []
 	for result in results:
@@ -2541,9 +2832,26 @@ func _apply_heals() -> void:
 		var die := dice_tray.get_die(result.index)
 		die.pop()
 		await get_tree().create_timer(Anim.t(0.2)).timeout
-		await heal_player(result.value())
+		var target := die_owner(result.index)
+		player = target if target else _most_hurt()
+		if player:
+			await heal_player(result.value())
 		die.set_state(Die3D.State.USED)
+	player = _default_member()
 	_set_state(State.PLAN)
+
+
+## The living member missing the most health (poisoned first, as a heal cures it), or null.
+func _most_hurt() -> Player:
+	var run := SaveManager.run_data
+	var best: Player = null
+	var best_missing := -1
+	for member in living_party():
+		var missing := run.max_health(member.member) - run.health(member.member) + (100 if member.poisoned else 0)
+		if missing > best_missing:
+			best = member
+			best_missing = missing
+	return best
 
 
 # ===========================================================================================================================================
@@ -2552,18 +2860,17 @@ func _apply_heals() -> void:
 
 
 ## What every enemy is forecast to do in the coming enemy turn if the plan simulated in [sim] plays out, in the order
-## they will act (nearest the player first). Each one's move leaves its tile free and takes the one it ends on for
-## those after it. Empty once the enemies have had their turn this round.
+## they will act (nearest the party first). Each goes for one member, where the plan leaves them ([method target_for]).
+## Each one's move leaves its tile free and takes the one it ends on for those after it.
 func forecast_enemy_turn(sim: TurnState) -> Array[EnemyIntent]:
 	var intents: Array[EnemyIntent] = []
-	if _enemies_acted:
-		return intents
-	var ignored: Array[BoardPiece] = [player]
-	ignored.append_array(sim.dead_enemies())
-	var blocked: Array[int] = [sim.player_tile]
+	var ignored: Array[BoardPiece] = sim.dead_enemies()
+	for member in party:
+		ignored.append(member)
+	var blocked: Array[int] = []
+	blocked.assign(sim.tiles.values())
 	var order := board.get_enemies(true)
-	var from := Hex.coords(sim.player_tile)
-	order.sort_custom(func(a: Enemy, b: Enemy): return Hex.distance(Hex.coords(a.tile_id), from) < Hex.distance(Hex.coords(b.tile_id), from))
+	order.sort_custom(func(a: Enemy, b: Enemy): return _distance_to(a.tile_id, blocked) < _distance_to(b.tile_id, blocked))
 	for enemy in order:
 		var hp: int = sim.enemy_hp.get(enemy, enemy.hp)
 		if hp <= 0:
@@ -2573,7 +2880,7 @@ func forecast_enemy_turn(sim: TurnState) -> Array[EnemyIntent]:
 		if sim.poisoned.has(enemy) and poison >= hp:
 			ignored.append(enemy)
 			continue
-		var intent := EnemyIntent.new(enemy, sim, sim.player_tile, ignored, blocked)
+		var intent := EnemyIntent.new(enemy, sim, _forecast_target(enemy, sim), ignored, blocked)
 		if sim.stunned.has(enemy):
 			intent.skip = EnemyIntent.Skip.STUNNED
 		elif enemy.resting:
@@ -2590,6 +2897,24 @@ func forecast_enemy_turn(sim: TurnState) -> Array[EnemyIntent]:
 			blocked.append(intent.end_tile())
 		intents.append(intent)
 	return intents
+
+
+## Tile of the member [enemy] is forecast to go for, where [sim] leaves the party: one it can hit from where it stands,
+## else the nearest; ties go to the earlier member.
+func _forecast_target(enemy: Enemy, sim: TurnState) -> int:
+	var best := -1
+	var best_score := INF
+	for member in party:
+		if not sim.tiles.has(member):
+			continue
+		var tile_id: int = sim.tiles[member]
+		var score := float(Hex.distance(Hex.coords(enemy.tile_id), Hex.coords(tile_id)))
+		if enemy.data.has_attack() and enemy.can_hit(tile_id):
+			score -= 1000.0
+		if score < best_score:
+			best = tile_id
+			best_score = score
+	return best
 
 
 ## The usual enemy turn as a forecast ([method standard_enemy_turn]): the move the enemy AI would make on the board
@@ -2620,10 +2945,13 @@ func _refresh_intents(planning: bool) -> void:
 		var sim := _end_state
 		if probe:
 			var probed := _end_state.copy()
+			probed.actor = player
 			if probe.simulate(probed, self):
 				sim = probed
 		_intents = forecast_enemy_turn(sim)
-		_intent_steady = steady_bonus(sim.moved)
+		_intent_steady.clear()
+		for member in sim.tiles:
+			_intent_steady[sim.tiles[member]] = steady_bonus(sim.moved_by.get(member, 0))
 	_draw_intents()
 
 
@@ -2699,18 +3027,23 @@ func _add_intent_label(intent: EnemyIntent, tile_id: int) -> void:
 	label.position = board.cell_top_local(Hex.coords(tile_id)) + Vector3.UP * 0.2
 
 
-## The forecast as one read-only entry after the plan: the most damage the enemies can deal the player, and a line for
+## The forecast as one read-only entry after the plan: the most damage the enemies can deal the party, and a line for
 ## each enemy. Empty if there's nothing to forecast.
 func _intent_entry() -> Dictionary:
 	if _intents.is_empty():
 		return {}
 	var total := 0
 	var lines: PackedStringArray = []
+	var party_tiles: Array[int] = []
+	party_tiles.assign(_intent_steady.keys())
 	for intent in _intents:
-		total += intent.max_damage(_intent_steady)
+		total += intent.max_damage(_intent_steady.get(intent.target, 0), party_tiles)
 		lines.append(tr("INTENT_LINE") % [intent.enemy.data.display_name, ", ".join(_intent_phrases(intent))])
-	if _intent_steady > 0 and total > 0:
-		lines.append(tr("INTENT_STEADY") % _intent_steady)
+	var steady := 0
+	for tile_id in _intent_steady:
+		steady = maxi(steady, _intent_steady[tile_id])
+	if steady > 0 and total > 0:
+		lines.append(tr("INTENT_STEADY") % steady)
 	return {
 		title = tr("INTENT_SUMMARY") % total if total > 0 else tr("INTENT_SUMMARY_NONE"),
 		detail = "\n".join(lines),
@@ -2739,6 +3072,8 @@ func _intent_phrases(intent: EnemyIntent) -> PackedStringArray:
 		phrases.append(tr("INTENT_ATTACKS_MANY") % [intent.strikes, intent.damage])
 	if intent.strikes > 0 and intent.note != "" and intent.area.is_empty():
 		phrases.append(intent.note)
+	if intent.strikes > 0 and _member_at(intent.target):
+		phrases.append(tr("INTENT_TARGET") % _member_at(intent.target).character.display_name)
 	if phrases.is_empty():
 		phrases.append(tr("INTENT_MOVES") if intent.path.size() > 0 else tr("INTENT_WAITS"))
 	return phrases
@@ -2783,9 +3118,17 @@ func _refresh_dice() -> void:
 func _refresh_board() -> void:
 	board.clear_highlights()
 	var planning := state == State.PLAN
-	_ghost.visible = planning and _end_state != null and _end_state.player_tile != player.tile_id
-	if _ghost.visible:
-		_ghost.position = board.cell_top_local(Hex.coords(_end_state.player_tile))
+	for member in _ghosts:
+		var ghost := _ghosts[member]
+		if not is_instance_valid(member) or not is_instance_valid(ghost):
+			continue
+		var end: int = _end_state.tiles.get(member, member.tile_id) if _end_state else member.tile_id
+		ghost.visible = planning and _end_state != null and not member.dead and end != member.tile_id
+		if ghost.visible:
+			ghost.position = board.cell_top_local(Hex.coords(end))
+	# The picked member, where the plan has them so far
+	if planning and chosen and _insert_state:
+		board.highlight([_insert_state.tiles.get(chosen, chosen.tile_id)], HexTile.Highlight.VALID)
 	_draw_planned_paths(planning)
 	_refresh_intents(planning)
 	_refresh_enemies(planning)
@@ -2850,7 +3193,7 @@ func _refresh_enemies(planning: bool) -> void:
 		enemy.preview_shield = _end_state.enemy_shield.get(enemy, enemy.shield)
 		enemy.preview_defence = _end_state.enemy_defence.get(enemy, enemy.defence)
 		# No enemy turn follows once the enemies have gone first, so nothing is lost by retaliating
-		enemy.preview_skips_attack = not _enemies_acted and (enemy.resting or _end_state.retaliated.count(enemy) >= enemy.data.attacks_per_turn)
+		enemy.preview_skips_attack = enemy.resting or _end_state.retaliated.count(enemy) >= enemy.data.attacks_per_turn
 		enemy.preview_stunned = _end_state.stunned.has(enemy)
 		enemy.preview_poisoned = _end_state.poisoned.has(enemy)
 		enemy.preview_burning = _end_state.burning.has(enemy)
@@ -2902,18 +3245,22 @@ func _draw_planned_paths(show: bool) -> void:
 		dot.queue_free()
 	if not show:
 		return
-	var from := player.tile_id
+	# Where each member is as the plan goes on
+	var at: Dictionary[Player, int] = {}
+	for member in party:
+		at[member] = member.tile_id
 	for action in actions:
+		var from: int = at.get(action.actor, player.tile_id)
 		if action is MoveAction:
 			if action.teleport:
 				_add_teleport_arrows(from, action.target)
 			else:
 				_add_dotted_path(from, action.path)
-			from = action.target
+			at[action.actor] = action.target
 		elif action is DashAction:
 			_add_teleport_arrows(from, action.target)
-			from = action.target
-		elif action is AttackAction:
+			at[action.actor] = action.target
+		elif action is AttackAction and is_instance_valid(action.enemy):
 			_add_attack_arc(from, action.enemy.tile_id)
 	if _move_ctx and _move_ctx.teleport and _reachable.has(hovered_tile):
 		_add_teleport_arrows(_insert_state.player_tile, hovered_tile)
@@ -2989,8 +3336,12 @@ func _refresh_list() -> void:
 	_refresh_attack_preview()
 
 
+## Turn plan entry for [action], named after the member taking it.
 func _action_entry(action: PlannedAction, status: StringName) -> Dictionary:
-	return {title = action.describe(self), detail = action.detail(self), kind = action.kind(), status = status}
+	var title := action.describe(self)
+	if action.actor and action.actor.character:
+		title = tr("PLAN_ACTOR_ENTRY") % [action.actor.character.display_name, title]
+	return {title = title, detail = action.detail(self), kind = action.kind(), status = status}
 
 
 ## The entry being made (dice clicked, a dash armed) or edited, in white: as it would be planned on the hovered tile
@@ -2999,6 +3350,8 @@ func _draft_entry() -> Dictionary:
 	if state != State.PLAN or _insert_state == null:
 		return {}
 	var probe := _draft_probe()
+	if probe:
+		probe.actor = player
 	if probe == null:
 		if _dashing:
 			return {title = tr("PLAN_DRAFT_DASH") % _dashing.display_name, detail = tr("DETAIL_DASH") % _dashing.reach,
@@ -3071,7 +3424,7 @@ func _first_planned() -> bool:
 
 func _hint() -> String:
 	if _blocking:
-		return tr("HINT_BLOCK_OR_TAKE_HIT") % [_blocking.data.display_name, _blocking_damage]
+		return tr("HINT_BLOCK_OR_TAKE_HIT_MEMBER") % [_blocking.data.display_name, player.character.display_name, _blocking_damage]
 	if _hint_note != "" and state == State.PLAN:
 		return _hint_note
 	if _rerolling and state == State.PLAN:
@@ -3112,11 +3465,9 @@ func _hint() -> String:
 		return tr("HINT_EDITING")
 	if _armed.size() > 0:
 		return tr("HINT_ARMED") % armed_names
-	if _enemies_acted:
-		return tr("HINT_ENEMIES_ACTED")
-	if actions.is_empty():
-		return tr("HINT_PLAN_OR_ENEMIES_FIRST")
-	return tr("HINT_PLAN")
+	if chosen == null:
+		return tr("HINT_PLAN_CHOOSE_MEMBER")
+	return tr("HINT_PLAN_MEMBER") % chosen.character.display_name
 
 
 var _dot_mesh: SphereMesh
@@ -3129,8 +3480,10 @@ func _create_previews() -> void:
 		_path_dots.queue_free()
 	if _intent_root and is_instance_valid(_intent_root):
 		_intent_root.queue_free()
-	if _ghost and is_instance_valid(_ghost):
-		_ghost.queue_free()
+	for ghost in _ghosts.values():
+		if is_instance_valid(ghost):
+			ghost.queue_free()
+	_ghosts.clear()
 	_path_dots = Node3D.new()
 	board.add_child(_path_dots)
 	var material := StandardMaterial3D.new()
@@ -3153,13 +3506,15 @@ func _create_previews() -> void:
 	intent_material.albedo_color = INTENT_COLOR
 	_intent_arrow_mesh = _create_arrow_mesh(intent_material)
 
-	# Ghost of the player at the planned end position
-	_ghost = Cutout.new()
-	_ghost.texture = player.cutout.texture
-	_ghost.tint = Color(0.85, 0.92, 1.0)
-	_ghost.casts_shadow = false
-	_ghost.visible = false
-	board.add_child(_ghost)
+	# Ghost of each member at their planned end position
+	for member in party:
+		var ghost := Cutout.new()
+		ghost.texture = member.cutout.texture
+		ghost.tint = Color(0.85, 0.92, 1.0)
+		ghost.casts_shadow = false
+		ghost.visible = false
+		board.add_child(ghost)
+		_ghosts[member] = ghost
 
 
 ## Clears everything ready for a new level.
@@ -3175,10 +3530,10 @@ func reset() -> void:
 	_end_reroll_pick()
 	_banked.clear()
 	_riposted.clear()
+	chosen = null
 	_set_state(State.IDLE)
-	if _order_prompt:
-		_order_prompt.hide_button()
-		_equipment_bar.hide_bar()
+	for items in _equipment_bars:
+		items.hide_bar()
 	if dice_tray:
 		await dice_tray.clear()
 
@@ -3209,15 +3564,31 @@ func _set_state(new_state: State) -> void:
 	state_changed.emit(state)
 
 
+## The dice to roll, with [member _owners] set to match and passed to the tray (members' own dice go at their end of the
+## row): the run's pool (or the debug pool, all shared), then extra dice from each living member's abilities (e.g.
+## armour), which are theirs.
 func _pool() -> Array[DieType]:
 	var types: Array[DieType] = []
+	_owners.clear()
 	if debug_pool.size() > 0:
 		types = debug_pool.duplicate()
+		for type in types:
+			_owners.append(-1)
 	else:
-		types = SaveManager.run_data.pool_types()
-	# Extra dice from abilities (e.g. armour) come after the pool, so pool indices stay put
-	for ability in abilities():
-		types.append_array(ability.extra_dice())
+		var run := SaveManager.run_data
+		types = run.pool_types()
+		for i in types.size():
+			_owners.append(run.owner_of(i))
+	# Extra dice come after the pool, so pool indices stay put
+	for member in living_party():
+		for ability in abilities_of(member):
+			for type in ability.extra_dice():
+				types.append(type)
+				_owners.append(member.member)
+	var sides: Dictionary[int, int] = {}
+	for i in _owners.size():
+		sides[i] = _owners[i]
+	dice_tray.sides = sides
 	return types
 
 

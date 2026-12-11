@@ -1,18 +1,30 @@
 class_name CharacterPicker
 extends CanvasLayer
 
-## Character select at the start of a new run. One card per character (by [member CharacterData.order]): a gem
+## Party select at the start of a new run: the player picks RunData.PARTY_SIZE characters. The card carousel takes the
+## left [constant CAROUSEL_SHARE] of the screen, scaled to fill [constant CAROUSEL_FILL] of its width (less if the
+## screen is too short); the party panel on the right shows the members picked so far as the same cards (an empty one
+## for each still to pick) with PLAY under them, enabled once the party is full. Both sides use the same title and
+## instruction sizes ([constant TITLE_SIZE], [constant INFO_SIZE]); instructions wrap rather than shrink.
+## Clicking a full-size card (or accept on the selected one) adds that character to the first empty slot; with the party
+## full it starts a replacement instead: click the member to swap out, or CANCEL (or the cancel action) to drop it.
+## Keyboard and gamepad work in one section at a time - the carousel or the party - framed in gold while it has the
+## focus (the other's frame is dim); up / down switch sections. In the carousel left / right turn it and accept picks
+## the selected card; in the party left / right pick a member and accept swaps the waiting character in (or, with the
+## party full and nothing waiting, starts the run). Starting a replacement moves to the party; finishing or cancelling
+## it moves back. Hovering a side with the mouse moves there too.
+## One card per character (by [member CharacterData.order]): a gem
 ## socket per boss (BossGem, filled once the character has defeated it), its cut-out on a tile, health and range, passive and active, and its unique starting die - turnable, click it for the
 ## inspector - with its six faces (every character also starts with the shared dice, explained under the title).
 ## The cards sit in a carousel that wraps around: [constant SHOWN] at full size in the middle, and the ones beyond cascading
 ## away to each side, smaller, darker and tucked behind. The arrows either side (the left / right prompts of the active
 ## device), the left / right keys and the mouse wheel turn it one card at a time, selecting the middle card; clicking a
 ## card in the cascade turns it to the middle. Hovering a full-size card selects it (scales up, the cut-out hops, PLAY
-## highlighted); PLAY, the accept action or the PLAY prompt starts the run with it. All cards are the same size (the whole selection is scaled down if it doesn't fit
-## the screen). Locked characters are greyed out and can't be picked; their card says how to unlock them (UnlockChallenge).
-## Use: var id: StringName = await picker.pick() - empty if the player backed out.
+## border thickened). All cards are the same size.
+## Locked characters are greyed out and can't be picked; their card says how to unlock them (UnlockChallenge).
+## Use: var ids: Array[StringName] = await picker.pick() - empty if the player backed out.
 
-signal picked(id: StringName)
+signal picked(ids: Array[StringName])
 
 ## Cards shown at full size
 const SHOWN: int = 3
@@ -36,13 +48,27 @@ const DIE_VIEW_SIZE: float = 84.0
 ## Distance of the PLAY / BACK prompts from the bottom-right corner
 const PROMPT_MARGIN: float = 28.0
 const GEM_GAP: int = 10
+## Screen share of the carousel (from the left); the party panel takes the rest
+const CAROUSEL_SHARE: float = 0.6
+## Share of its side's width the carousel is scaled to fill (arrows included)
+const CAROUSEL_FILL: float = 0.95
+## Share of its side's width the instructions wrap at
+const INFO_WIDTH: float = 0.9
+## Titles and instructions, the same on both sides
+const TITLE_SIZE: int = 62
+const INFO_SIZE: int = 28
+const INFO_COLOR: Color = Color(0.75, 0.75, 0.8)
+const PANEL_SEPARATION: int = 24
+const BUTTON_WIDTH: float = 360.0
+## Gap between each section's frame and the screen edge / the other frame
+const FRAME_MARGIN: float = 12.0
 
 @onready var strip: Control = %Strip
 @onready var content: Control = %Content
 @onready var left_arrow: TextureButton = %LeftArrow
 @onready var right_arrow: TextureButton = %RightArrow
 
-## Per character: [panel, play button, panel style, cut-out]
+## Per character: [panel, status line, panel style, cut-out]
 var _cards: Dictionary[StringName, Array] = {}
 ## Character ids in carousel order
 var _order: Array[StringName] = []
@@ -54,6 +80,31 @@ var _offsets: Dictionary[StringName, int] = {}
 ## Places the carousel turned since the last layout (negative: left)
 var _turn: int = 0
 var _tween: Tween
+## The party picked so far, by slot (&"" for an empty slot)
+var _party: Array[StringName] = []
+## A character waiting to replace a member (party full), or &""
+var _replacing: StringName = &""
+## Section keyboard / gamepad input goes to: 0 the carousel, 1 the party
+var _section: int = 0
+## The party member focused in the party section (where accept puts a waiting replacement)
+var _party_focus: int = 0
+## Frame around each section (carousel, party); the focused one is gold
+var _frames: Array[Panel] = []
+## Holds the carousel at its scaled size (the carousel itself is scaled, which layouts ignore)
+var _carousel_holder: Control
+var _carousel: Control
+## Carousel scale, and the party cards' (no bigger, smaller if the right side is short of room)
+var _scale: float = 1.0
+var _party_scale: float = 1.0
+## Height every card takes (the tallest card's)
+var _card_height: float = 0.0
+var _title: Label
+var _explanation: Label
+var _party_title: Label
+var _party_info: Label
+var _party_box: HBoxContainer
+var _play_button: Button
+var _cancel_button: Button
 
 
 func _ready() -> void:
@@ -62,14 +113,136 @@ func _ready() -> void:
 	InputMode.register_menu(self, _entry, Callable(), _navigate)
 	InputMode.device_changed.connect(_refresh_arrows)
 	_refresh_arrows()
+	# The carousel keeps to the left of the screen; the party panel takes the right
+	var center: Control = $Center
+	center.anchor_right = CAROUSEL_SHARE
+	_title = $Center/Content/Heading/Title
+	_explanation = $Center/Content/Heading/Explanation
+	_style_heading(_title, _explanation)
+	# The carousel is scaled to fit; a plain Control holds its scaled size in the layout
+	_carousel = $Center/Content/Carousel
+	_carousel_holder = Control.new()
+	_carousel_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(_carousel_holder)
+	content.move_child(_carousel_holder, _carousel.get_index())
+	content.remove_child(_carousel)
+	_carousel_holder.add_child(_carousel)
+	_add_frames()
+	_add_party_panel()
+	_set_info_widths()
 	_add_prompts()
+
+
+## A frame behind each side, drawn under the content.
+func _add_frames() -> void:
+	for side in 2:
+		var frame := Panel.new()
+		frame.anchor_left = 0.0 if side == 0 else CAROUSEL_SHARE
+		frame.anchor_right = CAROUSEL_SHARE if side == 0 else 1.0
+		frame.anchor_bottom = 1.0
+		frame.offset_left = FRAME_MARGIN
+		frame.offset_top = FRAME_MARGIN
+		frame.offset_right = -FRAME_MARGIN
+		frame.offset_bottom = -FRAME_MARGIN
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(frame)
+		# Above the background, below everything else
+		move_child(frame, 1 + side)
+		_frames.append(frame)
+	_show_section()
+
+
+## Moves keyboard / gamepad input to section [section] (0 carousel, 1 party).
+func _set_section(section: int) -> void:
+	if section == _section:
+		return
+	_section = section
+	_show_section()
+	_refresh_party()
+
+
+func _toggle_section() -> void:
+	_set_section(1 - _section)
+
+
+## Gold frame and title on the focused section, dim on the other.
+func _show_section() -> void:
+	for side in _frames.size():
+		var active := side == _section
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(HIGHLIGHT, 0.05) if active else Color(1, 1, 1, 0.02)
+		style.border_color = HIGHLIGHT if active else Color(0.3, 0.3, 0.35, 0.8)
+		style.set_border_width_all(4 if active else 2)
+		style.set_corner_radius_all(18)
+		_frames[side].add_theme_stylebox_override("panel", style)
+	if _title:
+		_title.add_theme_color_override("font_color", HIGHLIGHT if _section == 0 else Color.WHITE)
+	if _party_title:
+		_party_title.add_theme_color_override("font_color", HIGHLIGHT if _section == 1 else Color.WHITE)
+
+
+## Title and instruction sizes shared by both sides; the instructions wrap.
+func _style_heading(title: Label, info: Label) -> void:
+	title.add_theme_font_size_override("font_size", TITLE_SIZE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.add_theme_font_size_override("font_size", INFO_SIZE)
+	info.add_theme_color_override("font_color", INFO_COLOR)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+## The party panel, centred in the right of the screen: a title and instructions as on the left, the members' cards side
+## by side, then CANCEL (while replacing) and PLAY.
+func _add_party_panel() -> void:
+	var holder := CenterContainer.new()
+	holder.anchor_left = CAROUSEL_SHARE
+	holder.anchor_right = 1.0
+	holder.anchor_bottom = 1.0
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", PANEL_SEPARATION)
+	holder.add_child(box)
+	var heading := VBoxContainer.new()
+	heading.add_theme_constant_override("separation", 8)
+	box.add_child(heading)
+	_party_title = Label.new()
+	_party_title.text = tr("PARTY_HEADING")
+	heading.add_child(_party_title)
+	_party_info = Label.new()
+	heading.add_child(_party_info)
+	_style_heading(_party_title, _party_info)
+	_show_section()
+	_party_box = HBoxContainer.new()
+	_party_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_party_box.add_theme_constant_override("separation", int(CARD_GAP))
+	box.add_child(_party_box)
+	var buttons := VBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 12)
+	box.add_child(buttons)
+	_cancel_button = _panel_button(tr("BTN_CANCEL_REPLACE"), 50, 27, _cancel_replace)
+	buttons.add_child(_cancel_button)
+	_play_button = _panel_button(tr("BTN_PLAY"), 64, 36, _play)
+	buttons.add_child(_play_button)
+
+
+func _panel_button(text: String, height: float, font_size: int, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(BUTTON_WIDTH, height)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.add_theme_font_size_override("font_size", font_size)
+	button.pressed.connect(action)
+	return button
 
 
 ## PLAY above BACK in the bottom-right corner, clickable.
 func _add_prompts() -> void:
 	var box := ButtonPrompt.bar([
-		[[&"ui_accept"], "PROMPT_PLAY", _play_selected],
-		[[&"cancel"], "PROMPT_BACK", picked.emit.bind(&"")],
+		[[&"ui_accept"], "PROMPT_SELECT", _accept],
+		[[&"ui_down"], "PROMPT_SWITCH_SECTION", _toggle_section],
+		[[&"cancel"], "PROMPT_BACK", _back],
 	], true)
 	# Anchors first: setting one moves the offsets to keep the control where it was
 	box.anchor_left = 1.0
@@ -107,6 +280,10 @@ func _input(event: InputEvent) -> void:
 		return
 	var step := 0
 	# Keys only: a gamepad steps through _navigate
+	if event is InputEventKey and (event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down")):
+		get_viewport().set_input_as_handled()
+		_toggle_section()
+		return
 	if event is InputEventKey and event.is_action_pressed("ui_left", true):
 		step = -1
 	elif event is InputEventKey and event.is_action_pressed("ui_right", true):
@@ -119,9 +296,18 @@ func _input(event: InputEvent) -> void:
 				step = 1
 	if step != 0:
 		get_viewport().set_input_as_handled()
-		scroll(step)
-		if get_viewport().gui_get_focus_owner() != null and _card_focus():
-			_card_focus().grab_focus()
+		_step(step)
+
+
+## Left / right: picks a party member in the party section, else turns the carousel.
+func _step(step: int) -> void:
+	if _section == 1:
+		_party_focus = posmod(_party_focus + step, _party.size())
+		_refresh_party()
+		return
+	scroll(step)
+	if get_viewport().gui_get_focus_owner() != null and _card_focus():
+		_card_focus().grab_focus()
 
 
 ## True unless the mouse is over something drawn above the picker (the die inspector, say).
@@ -137,6 +323,7 @@ func _hover(event: InputEventMouseMotion) -> void:
 		return
 	for id in _cards:
 		if _depth(_order.find(id)) == 0 and _cards[id][0].get_global_rect().has_point(event.position):
+			_set_section(0)
 			_select(id)
 			return
 
@@ -146,21 +333,165 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("cancel"):
 		get_viewport().set_input_as_handled()
-		picked.emit(&"")
+		_back()
 	elif event.is_action_pressed("ui_accept"):
 		# Not while something drawn over the picker has the focus
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus == null or is_ancestor_of(focus):
 			get_viewport().set_input_as_handled()
-			_play_selected()
+			_accept()
 
 
-## Starts the run with the selected character, if it's unlocked.
-func _play_selected() -> void:
-	if _selected == &"":
+## Accept in the party: puts the waiting character in the focused slot, or with the party full starts the run. In the
+## carousel: picks the selected card if it can join, else with the party full starts the run.
+func _accept() -> void:
+	if _section == 1:
+		if _replacing != &"":
+			_replace(_party_focus)
+		elif _party_full():
+			_play()
+	elif _selected != &"" and _can_join(_selected):
+		_choose(_selected)
+	elif _party_full() and _replacing == &"":
+		_play()
+
+
+## True if [id] is unlocked and not in the party yet.
+func _can_join(id: StringName) -> bool:
+	return SaveManager.progression_data.is_character_unlocked(Database.get_content("characters", id)) and not _party.has(id)
+
+
+## Back: drops a replacement in progress, else leaves the picker.
+func _back() -> void:
+	if _replacing != &"":
+		_cancel_replace()
+	elif _section == 1:
+		_set_section(0)
+	else:
+		var none: Array[StringName] = []
+		picked.emit(none)
+
+
+## Starts the run with the party, once it's full.
+func _play() -> void:
+	if _party_full() and _replacing == &"":
+		picked.emit(_party.duplicate())
+
+
+func _party_full() -> bool:
+	return not _party.has(&"")
+
+
+## Adds character [id] to the first empty slot, or with the party full starts replacing a member with it. Locked
+## characters and members already in the party are ignored.
+func _choose(id: StringName) -> void:
+	if not _can_join(id):
 		return
-	if SaveManager.progression_data.is_character_unlocked(Database.get_content("characters", _selected)):
-		picked.emit(_selected)
+	var empty := _party.find(&"")
+	if empty != -1:
+		_party[empty] = id
+		_replacing = &""
+	else:
+		_replacing = &"" if _replacing == id else id
+		_party_focus = 0
+		_set_section(1 if _replacing != &"" else 0)
+	_refresh_party()
+
+
+## Puts the waiting character in slot [slot].
+func _replace(slot: int) -> void:
+	if _replacing == &"":
+		return
+	_party[slot] = _replacing
+	_replacing = &""
+	_set_section(0)
+	_refresh_party()
+
+
+func _cancel_replace() -> void:
+	_replacing = &""
+	_set_section(0)
+	_refresh_party()
+
+
+## Rebuilds the party cards, and updates the instructions, every carousel card's status line and the panel's buttons.
+func _refresh_party() -> void:
+	for child in _party_box.get_children():
+		child.queue_free()
+	for slot in _party.size():
+		_party_box.add_child(_scaled(_party_card(slot), _party_scale))
+	_cancel_button.visible = _replacing != &""
+	_play_button.disabled = not _party_full() or _replacing != &""
+	if _replacing != &"":
+		_party_info.text = tr("PARTY_INFO_REPLACE") % Database.get_content("characters", _replacing).display_name
+	elif _party_full():
+		_party_info.text = tr("PARTY_INFO_READY")
+	else:
+		_party_info.text = tr("PARTY_INFO")
+	for id in _cards:
+		var status: Label = _cards[id][1]
+		if _party.has(id):
+			status.text = tr("BTN_IN_PARTY")
+		elif id == _replacing:
+			status.text = tr("BTN_CHOOSING_REPLACEMENT")
+		else:
+			status.text = ""
+
+
+## Party slot [slot] as a card like the carousel's: the member's (marked while it can be replaced - the picked one
+## highlighted), or an empty one asking for a pick.
+func _party_card(slot: int) -> Control:
+	var id := _party[slot]
+	if id == &"":
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", _card_style(Color(0.35, 0.35, 0.4)))
+		var empty := _wrapped(tr("PARTY_SLOT_EMPTY") % (slot + 1), 34)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		empty.add_theme_color_override("font_color", Color(0.6, 0.6, 0.65))
+		panel.add_child(empty)
+		return panel
+	var parts := _card(Database.get_content("characters", id), false)
+	var card: PanelContainer = parts[0]
+	var status: Label = parts[1]
+	var style: StyleBoxFlat = parts[2]
+	if _replacing != &"":
+		status.text = tr("BTN_REPLACE_MEMBER") % Database.get_content("characters", _replacing).display_name
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if _section == 1 and slot == _party_focus:
+		style.border_color = HIGHLIGHT
+		style.set_border_width_all(4)
+	card.gui_input.connect(_on_party_card_input.bind(slot))
+	card.mouse_entered.connect(_on_party_card_hovered.bind(slot))
+	return card
+
+
+## Hovering a party card moves to the party section, focusing that member.
+func _on_party_card_hovered(slot: int) -> void:
+	if InputMode.is_gamepad() or (_section == 1 and _party_focus == slot):
+		return
+	_party_focus = slot
+	_section = 1
+	_show_section()
+	_refresh_party.call_deferred()
+
+
+## A click on a party card while a replacement waits swaps that member out.
+func _on_party_card_input(event: InputEvent, slot: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _replacing != &"":
+		_replace(slot)
+
+
+## [control] (a card) at [scale] inside a plain Control that holds the scaled size in the layout.
+func _scaled(control: Control, scale: float) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(CARD_WIDTH, _card_height) * scale
+	holder.add_child(control)
+	control.custom_minimum_size = Vector2(CARD_WIDTH, _card_height)
+	control.size = control.custom_minimum_size
+	control.position = Vector2.ZERO
+	control.scale = Vector2.ONE * scale
+	return holder
 
 
 ## The card in the middle of the full-size ones.
@@ -181,17 +512,20 @@ func _entry() -> Control:
 	return _card_focus()
 
 
-## Gamepad navigation: left and right turn the carousel; up and down do nothing.
+## Gamepad navigation: left and right turn the carousel (or pick a party member); up and down switch sections.
 func _navigate(direction: Vector2) -> bool:
+	if direction.y != 0.0:
+		_toggle_section()
+		return true
 	if direction.x != 0.0:
-		scroll(int(direction.x))
+		_step(int(direction.x))
 		var focus := _card_focus()
 		if focus:
 			focus.grab_focus()
 	return true
 
 
-func pick() -> StringName:
+func pick() -> Array[StringName]:
 	for child in strip.get_children():
 		child.queue_free()
 	_cards.clear()
@@ -199,16 +533,25 @@ func pick() -> StringName:
 	_offsets.clear()
 	_selected = &""
 	_centre = 0
+	_party.clear()
+	_party.resize(RunData.PARTY_SIZE)
+	_party.fill(&"")
+	_replacing = &""
+	_party_focus = 0
+	_section = 0
+	_show_section()
 	var characters: Array[CharacterData] = []
 	characters.assign(Database.get_all("characters"))
 	characters.sort_custom(func(a: CharacterData, b: CharacterData): return a.order < b.order)
 	for character in characters:
-		strip.add_child(_card(character))
+		strip.add_child(_card(character)[0])
 		_order.append(character.id)
 
 	# Measured once laid out, so every card can take the tallest one's height
 	content.modulate.a = 0.0
 	content.scale = Vector2.ONE
+	_carousel.scale = Vector2.ONE
+	_refresh_party()
 	visible = true
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -221,11 +564,14 @@ func pick() -> StringName:
 	_fit_to_screen()
 	if not _order.is_empty():
 		_select(_middle_id())
+	_refresh_party()
+	await get_tree().process_frame
+	_fit_party()
 	create_tween().tween_property(content, "modulate:a", 1.0, Anim.t(0.25))
 
-	var id: StringName = await picked
+	var ids: Array[StringName] = await picked
 	visible = false
-	return id
+	return ids
 
 
 ## Gives every card the tallest one's height and sizes the strip to hold the full-size cards and the cascades.
@@ -233,6 +579,7 @@ func _even_out() -> void:
 	var height := 0.0
 	for id in _cards:
 		height = maxf(height, _cards[id][0].get_combined_minimum_size().y)
+	_card_height = height
 	for id in _cards:
 		var panel: Control = _cards[id][0]
 		panel.custom_minimum_size.y = height
@@ -366,11 +713,42 @@ func _base_tint(id: StringName) -> Color:
 	return Color.WHITE if SaveManager.progression_data.is_character_unlocked(character) else Color(0.6, 0.6, 0.65)
 
 
-## Scales the whole selection down about its centre if it's taller than the screen.
+## Scales the carousel to fill [constant CAROUSEL_FILL] of the left side's width, or less to fit under the heading on
+## screen. The instructions wrap at [constant INFO_WIDTH] of each side.
 func _fit_to_screen() -> void:
-	var available := content.get_viewport_rect().size.y - 2.0 * SCREEN_MARGIN
-	content.pivot_offset = content.size / 2.0
-	content.scale = Vector2.ONE * minf(1.0, available / content.size.y)
+	var screen := get_viewport().get_visible_rect().size
+	var left := screen.x * CAROUSEL_SHARE
+	_set_info_widths()
+	var natural := _carousel.get_combined_minimum_size()
+	var heading: Control = _title.get_parent()
+	var room := screen.y - 2.0 * SCREEN_MARGIN - heading.get_combined_minimum_size().y - content.get_theme_constant("separation")
+	_scale = minf(left * CAROUSEL_FILL / natural.x, room / natural.y)
+	_carousel.size = natural
+	_carousel.position = Vector2.ZERO
+	_carousel.scale = Vector2.ONE * _scale
+	_carousel_holder.custom_minimum_size = natural * _scale
+	_party_scale = _scale
+
+
+## The instructions wrap at [constant INFO_WIDTH] of their side's width.
+func _set_info_widths() -> void:
+	var screen := get_viewport().get_visible_rect().size
+	_explanation.custom_minimum_size.x = screen.x * CAROUSEL_SHARE * INFO_WIDTH
+	_party_info.custom_minimum_size.x = screen.x * (1.0 - CAROUSEL_SHARE) * INFO_WIDTH
+
+
+## Shrinks the party cards below the carousel's scale if the right side has too little room for them.
+func _fit_party() -> void:
+	var screen := get_viewport().get_visible_rect().size
+	var heading: Control = _party_title.get_parent()
+	var buttons: Control = _play_button.get_parent()
+	var fixed := heading.get_combined_minimum_size().y + buttons.get_combined_minimum_size().y + 2.0 * PANEL_SEPARATION
+	var tall := (screen.y - 2.0 * SCREEN_MARGIN - fixed) / _card_height
+	var wide := (screen.x * (1.0 - CAROUSEL_SHARE) * CAROUSEL_FILL - (_party.size() - 1) * CARD_GAP) / (_party.size() * CARD_WIDTH)
+	var fitted := minf(_scale, minf(tall, wide))
+	if not is_equal_approx(fitted, _party_scale):
+		_party_scale = fitted
+		_refresh_party()
 
 
 # ===========================================================================================================================================
@@ -378,18 +756,17 @@ func _fit_to_screen() -> void:
 # ===========================================================================================================================================
 
 
-func _card(character: CharacterData) -> Control:
+## [character]'s card. In the carousel ([carousel]) it's registered in [member _cards] and takes clicks and the gamepad
+## focus. Returns [panel, status line, panel style, cut-out]; the status line says whether the character is in the party.
+func _card(character: CharacterData, carousel: bool = true) -> Array:
 	var unlocked := SaveManager.progression_data.is_character_unlocked(character)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(CARD_WIDTH, 0)
-	# Takes the gamepad focus (see _card_focus)
-	panel.focus_mode = Control.FOCUS_ALL
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.1, 0.14)
-	style.border_color = character.tint if unlocked else Color(0.35, 0.35, 0.4)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.set_content_margin_all(18)
+	if carousel:
+		# Takes the gamepad focus (see _card_focus)
+		panel.focus_mode = Control.FOCUS_ALL
+		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var style := _card_style(character.tint if unlocked else Color(0.35, 0.35, 0.4))
 	panel.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -456,16 +833,25 @@ func _card(character: CharacterData) -> Control:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(spacer)
-	var button := Button.new()
-	button.text = tr("BTN_PLAY") if unlocked else tr("CHARACTER_LOCKED_HEADING")
-	button.disabled = not unlocked
-	button.custom_minimum_size = Vector2(0, 50)
-	button.add_theme_font_size_override("font_size", 31)
-	button.pressed.connect(picked.emit.bind(character.id))
-	box.add_child(button)
-	panel.gui_input.connect(_on_card_input.bind(character.id))
-	_cards[character.id] = [panel, button, style, portrait[1]]
-	return panel
+	var status := _label("", 27, HORIZONTAL_ALIGNMENT_CENTER)
+	status.custom_minimum_size.y = 40
+	status.add_theme_color_override("font_color", HIGHLIGHT)
+	box.add_child(status)
+	var parts: Array = [panel, status, style, portrait[1]]
+	if carousel:
+		panel.gui_input.connect(_on_card_input.bind(character.id))
+		_cards[character.id] = parts
+	return parts
+
+
+func _card_style(border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.1, 0.1, 0.14)
+	style.border_color = border
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(12)
+	style.set_content_margin_all(18)
+	return style
 
 
 ## A socket per biome's boss, in run order, holding a gem in the biome's colour once [character] has defeated that boss.
@@ -553,7 +939,7 @@ func _die_faces(die: DieType) -> Control:
 	return box
 
 
-## A click on a card in the cascade turns it to the middle; on a full-size one, selects it.
+## A click on a card in the cascade turns it to the middle; on a full-size one, picks the character for the party.
 func _on_card_input(event: InputEvent, id: StringName) -> void:
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
@@ -562,6 +948,7 @@ func _on_card_input(event: InputEvent, id: StringName) -> void:
 		scroll_to(index)
 	else:
 		_select(id)
+		_choose(id)
 
 
 ## Selects full-size card [id] and lays the carousel out for it.
@@ -572,15 +959,13 @@ func _select(id: StringName) -> void:
 	_layout(true)
 
 
-## Scales the chosen card up (in the next layout), hops its cut-out and highlights its PLAY button (unless it's locked);
-## the others go back to normal.
+## Scales the chosen card up (in the next layout), thickens its border and hops its cut-out; the others go back to normal.
 func _set_selected(id: StringName) -> void:
 	if id == _selected:
 		return
 	_selected = id
 	for card_id in _cards:
 		var panel: PanelContainer = _cards[card_id][0]
-		var button: Button = _cards[card_id][1]
 		var style: StyleBoxFlat = _cards[card_id][2]
 		var chosen := card_id == id
 		style.set_border_width_all(4 if chosen else 2)
@@ -588,18 +973,6 @@ func _set_selected(id: StringName) -> void:
 		panel.z_index = 1 if chosen else 0
 		if chosen:
 			_hop(_cards[card_id][3])
-			var highlight := StyleBoxFlat.new()
-			highlight.bg_color = HIGHLIGHT
-			highlight.set_corner_radius_all(8)
-			button.add_theme_stylebox_override("normal", highlight)
-			button.add_theme_stylebox_override("hover", highlight)
-			button.add_theme_color_override("font_color", Color(0.1, 0.08, 0.05))
-			button.add_theme_color_override("font_hover_color", Color(0.1, 0.08, 0.05))
-		else:
-			button.remove_theme_stylebox_override("normal")
-			button.remove_theme_stylebox_override("hover")
-			button.remove_theme_color_override("font_color")
-			button.remove_theme_color_override("font_hover_color")
 
 
 ## Jumps and spins the cut-out once, squashing on take-off and landing.

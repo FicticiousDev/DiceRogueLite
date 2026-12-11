@@ -5,7 +5,7 @@ extends PanelContainer
 ## Each entry has two lines: the action (dice value and target) and, under it in small pale grey, how it adds up and
 ## everything that changes it. The entry being made or edited is white; set entries take their action's colour
 ## (green for movement, red for attacks); entries already played out turn grey. The panel runs from just under the
-## top bar to just above the dice row's buttons ([method _place]).
+## top bars to just above the party's corner buttons ([method _place]).
 
 signal rewind_requested(index: int)
 signal edit_requested(index: int)
@@ -208,11 +208,11 @@ func set_side(left: bool) -> void:
 	offset_right = offset_left + width
 
 
-## From just under the top bar to just above the round buttons beside the dice row ("enemies go first", abilities).
+## From just under the top bar to just above the party's corner buttons (abilities, and the items above them).
 func _place() -> void:
 	var screen := get_viewport_rect().size
 	offset_top = TOP_BAR_HEIGHT + GAP
-	var buttons_top := screen.y * row_y - CircleButton.DIAMETER / 2.0
+	var buttons_top := screen.y * row_y - CircleButton.DIAMETER / 2.0 - EquipmentBar.row_height()
 	offset_bottom = buttons_top - GAP - screen.y
 
 

@@ -13,7 +13,6 @@ BTN_COMPLETE,COMPLETE,
 BTN_RESET,RESET,
 BTN_UNDO,UNDO,
 BTN_DONE,DONE,
-BTN_ENEMIES_FIRST,ENEMIES GO FIRST,
 BTN_EQUIP,EQUIP,
 BTN_LEAVE_LEVEL,LEAVE LEVEL,
 BTN_LEAVE_IT,LEAVE IT,
@@ -124,7 +123,6 @@ STATE_ROLL,ROLL,
 HINT_ARMED,"%s armed: choose attack dice, then a target.  Right-click to cancel.",Placeholders: %s
 HINT_ARMED_NOTE,%s will be used on this attack.,
 HINT_ATTACK,Attack %d (range %d): click a highlighted enemy.  Click more attack dice to combine them.%s%s  Right-click to cancel.,Placeholders: %d %d %s %s
-HINT_BLOCK_OR_TAKE_HIT,%s hits you for %d.  Block with held defence dice or TAKE HIT.,Placeholders: %s %d
 HINT_CLEAR_BANK,"Click the bank to use it, then LEAVE LEVEL to move on.  [M] map  [P] dice",
 HINT_CLEAR_SHOP,"Click the shop to use it, then LEAVE LEVEL to move on.  [M] map  [P] dice",
 HINT_CLEAR_SHOP_BANK,"Click the shop or the bank to use them, then LEAVE LEVEL to move on.  [M] map  [P] dice",
@@ -133,15 +131,12 @@ HINT_DEFEATED,Defeated.,
 HINT_DEFENCE_NOT_PLANNED,Defence dice aren't planned: they're kept to block hits this turn.,
 HINT_BLANK_FACE,Blank faces do nothing.,
 HINT_EDITING,"Editing: choose dice, then a target.  Right-click to cancel.",
-HINT_ENEMIES_ACTED,"The enemies have acted.  Click dice to plan moves and attacks, then PLAY TURN.  Defence dice are kept to block retaliation.",
 HINT_ENEMY_TURN,Enemy turn...,
 HINT_FROZEN_NOTE,(frozen: half of %d),
 HINT_LEVEL_CLEAR,Level clear!,
 HINT_MOVE,Move %d%s: click a highlighted tile.  Click more movement dice to combine them.  Right-click to cancel.,Placeholders: %d %s
 HINT_MOVE_TELEPORT_LOST,Move %d: teleport lost by combining with normal movement.  Click a highlighted tile.  Right-click to cancel.,Placeholders: %d
 HINT_MOVE_CHARGE_LOST,Move %d: charge lost by combining with movement dice without charge.  Click a highlighted tile.  Right-click to cancel.,Placeholders: %d
-HINT_PLAN,"Click dice to plan moves and attacks, then PLAY TURN.  Defence dice are kept to block hits.",
-HINT_PLAN_OR_ENEMIES_FIRST,"Click dice to plan moves and attacks, then PLAY TURN, or let the enemies go first.  Defence dice are kept to block hits.",
 HINT_RANGE_LOST_NOTE,Range lost by combining with dice without it.,
 HINT_REROLL,"Re-roll: click the dice to roll again (%d picked), then press RE-ROLL - or CONTINUE to keep them all.  Every die you keep is banked: it can't be re-rolled again this turn.",Placeholders: %d dice picked
 HINT_REROLL_BANKED,That die is banked: it was kept back from an earlier re-roll this turn.,
@@ -175,7 +170,7 @@ INTENT_NOTE_FUSE,lights its fuse,
 INTENT_NOTE_WARDS,shields the enemies next to it (+%d),Placeholders: %d shield each
 INTENT_NOTE_HEALS,heals %s for %d,"Placeholders: %s enemy name, %d health"
 HINT_RUN_COMPLETE,Run complete!,
-HINT_STUNNED_LOSE_TURN,You are stunned and lose this turn.,
+HINT_STUNNED_LOSE_TURN,Nobody can act: the party loses this turn.,
 HINT_TELEPORT,Teleport %d: click a highlighted tile in line of sight.  Right-click to cancel.,Placeholders: %d
 HINT_CHARGE,Charge %d: click a highlighted tile in a straight line. Each enemy passed takes %d damage.  Right-click to cancel.,Placeholders: %d %d
 POPUP_AVALANCHE,AVALANCHE,
@@ -227,11 +222,7 @@ POPUP_TELEPORT,TELEPORT,
 LOG_BLOCKED_BY,Blocked by %s,
 LOG_BLOCKED_DAMAGE_TAKEN,"%s blocked, %d damage taken",Placeholders: %s %d
 LOG_BLOCK_OR_TAKE,Block or take it?,
-LOG_CRIT_HIT_YOU,%s critically hit you for %d,
 LOG_DODGED,Dodged,
-LOG_HITS_YOU,%s hits you for %d,Placeholders: %s %d
-LOG_HIT_YOU,%s hit you for %d,
-LOG_MISSED_YOU,%s missed you,Placeholders: %s
 LOG_REDIRECTED_TO,Redirected to %s,Placeholders: %s list of enemy names
 NOTE_ALREADY_ATTACKED_NO_STRIKE,Already attacked: no %s,Placeholders: %s
 NOTE_AVALANCHE,avalanche,
@@ -289,7 +280,7 @@ PREVIEW_RANGE_BONUS,range +%d,Placeholders: %d
 PREVIEW_RANGE_LOST,range lost,
 BLOCK_BUTTON,BLOCK,
 BLOCK_BUTTON_VALUE,BLOCK %s,Placeholders: %s
-BLOCK_DAMAGE,"Hits you for %d damage.
+BLOCK_DAMAGE,"Hits for %d damage.
 Block or take it?",Placeholders: %d
 BLOCK_ENEMY_ATTACKS,ENEMY ATTACKS!,
 BLOCK_INSTRUCTIONS,Click held defence dice in the row to block with them.,
@@ -341,7 +332,7 @@ HELP_FREEZING_HITS,Freezing hits: a hit that damages you freezes you – your mo
 HELP_PLAYER_BURNING,"Burning: you take half the damage of the hit that set you on fire (rounded down) at the start of your next turn, then the flames go out.",
 HELP_PLAYER_FROZEN,Frozen: your movement is halved (rounded up) for your next turn. Teleporting is not affected.,
 HELP_PLAYER_POISONED,Poisoned: you take 1 damage at the start of each of your turns. The next heal cures it instead of restoring health.,
-HELP_PLAYER_STUNNED,"Stunned: you can't act until the next round. Stunned during your turn, the rest of your plan is skipped; stunned in the enemy turn, you lose your next turn – no roll, straight to the enemy turn.",
+HELP_PLAYER_STUNNED,"Stunned: this character can't act until the next round. Stunned during the party's turn, the rest of their plan is skipped; stunned in the enemy turn, they lose their next turn.",
 HELP_STUN_IMMUNE,Immune to stun.,
 HELP_SYMBOL_ATTACK,"Attack %d: deals %d damage, less the target's defence. Combine attack dice for one bigger hit.",
 HELP_SYMBOL_BUFF,Buff: +1 to every other rolled %s die this turn (no die goes above %d). Used automatically.,
@@ -461,9 +452,9 @@ Unlocked:",
 UNLOCK_DIE_DESIGN_REWARD,%s die design,Placeholders: %s
 UNLOCK_FOR_GOOD,"Unlocked for good: from now on it can turn up in rewards, chests and shops.",
 UNLOCK_TITLE,UNLOCKED!,
-CHARACTER_PICKER_INFO,"Every character starts with two Movement, two Defence and two Attack dice plus a die of their own, shown on their card, and two free face upgrades that add the character’s own effects. Each boss defeated makes room for one more die, and gives one.",
+CHARACTER_PICKER_INFO,"Pick two characters to play together. The party shares two Movement, two Defence and two Attack dice; each character adds a die of their own, shown on their card, that only ever acts for them. Two free face upgrades add the characters' own effects. Each boss defeated makes room for one more die, and gives one.",
 CHARACTER_STARTING_EFFECTS,Free starting upgrades: %s,"Effects the run’s free starting face upgrades can add. Placeholders: %s list of effect names"
-CHARACTER_PICKER_TITLE,CHOOSE YOUR CHARACTER,
+CHARACTER_PICKER_TITLE,CHOOSE YOUR PARTY,
 CHARACTER_RANGE,Range %d,Placeholders: %d
 CHARACTER_MELEE,Melee,
 CHARACTER_HP,%d HP,Character card max health. Placeholders: %d
@@ -777,8 +768,6 @@ CHALLENGE_UNLOCK_PYRO_DESC,Defeat the Tyrant (Ashlands boss) 5 times.,
 CHALLENGE_UNLOCK_SNIPER_DESC,Kill 100 ranged enemies.,
 CHALLENGE_UNLOCK_TANK_DESC,"Defeat a boss with only 1 health left, after sacrificing a die on that level.",
 CHALLENGE_UNLOCK_VOID_DANCER_DESC,Win a run.,
-TIP_ENEMIES_FIRST,Enemies move and attack now. Those that attack can't retaliate on your turn.,
-TIP_ENEMIES_FIRST_UNAVAILABLE,"Only at the start of your turn, before you plan anything, and once per round.",
 TIP_ABILITY_TITLE,%s  ·  %s,"Placeholders: %s ability name, %s status (READY / CHARGE 2/6 / 1/2)"
 TIP_ABILITY_CHARGE,"Needs %d charge. Every turn adds 1, plus 1 for each symbol left unused on your dice.","Placeholders: %d charge needed"
 TIP_ABILITY_USE_ATTACK,Press to arm it while planning: it applies to the next attack you plan. Press again to disarm.,
@@ -795,7 +784,7 @@ TIP_DESIGNER_NO_TRIM,This design has no trim. Pick one with a trim to choose its
 TIP_DIE_FACES,%s  ×%d,"A die face summary and how many faces show it. Placeholders: %s summary, %d count"
 TIP_DIE_TITLE,%s  ·  %s,"Placeholders: %s die name, %s rarity"
 TIP_GOLD,Spend it in shops during this run. Bank it to keep it for later runs.,
-TIP_HEALTH,%d / %d health. The run ends when it reaches 0.,"Placeholders: %d health, %d max health"
+TIP_HEALTH,%d / %d health. At 0 this character falls; the run ends when the whole party has fallen.,"Placeholders: %d health, %d max health"
 TIP_SETTINGS_ANIMATION_SPEED,"How fast pieces, dice and menus animate.",
 TIP_SETTINGS_ANTI_ALIASING,Smooths the jagged edges of 3D shapes (MSAA). Higher settings cost more performance.,
 TIP_SETTINGS_AUTO_SPEND_DEFENCE,"When an enemy hits you, your held defence and dodge dice are spent automatically instead of you choosing them.",
@@ -840,3 +829,33 @@ DIE_VEIL_NAME,Veil Die,
 DIE_RAM_NAME,Ram Die,
 DIE_VANTAGE_NAME,Vantage Die,
 DIE_HAMMER_NAME,Hammer Die,
+HINT_PLAN_CHOOSE_MEMBER,"Pick a character to plan for: click them, their portrait or their own die. Then click dice to plan moves and attacks, and PLAY TURN.  Defence dice are kept to block hits.",
+HINT_PLAN_MEMBER,"Planning for %s: click dice to plan moves and attacks, then PLAY TURN.  Click another character to switch.  Defence dice are kept to block hits.",Placeholders: %s character name
+HINT_CHOOSE_MEMBER_FIRST,"Pick a character first: click them, their portrait or their own die.",
+HINT_MEMBER_CANT_ACT,%s can't act this turn.,Placeholders: %s character name
+HINT_BLOCK_OR_TAKE_HIT_MEMBER,%s hits %s for %d.  Block with held defence dice or TAKE HIT.,"Placeholders: %s enemy, %s character, %d damage"
+LOG_HITS_MEMBER,%s hits %s for %d,"Placeholders: %s enemy, %s character, %d damage"
+LOG_HIT_MEMBER,%s hit %s for %d,"Placeholders: %s enemy, %s character, %d damage"
+LOG_CRIT_HIT_MEMBER,%s critically hit %s for %d,"Placeholders: %s enemy, %s character, %d damage"
+LOG_MISSED_MEMBER,%s missed %s,"Placeholders: %s enemy, %s character"
+BLOCK_TITLE_MEMBER,%s ATTACKS %s!,"Placeholders: %s enemy, %s character (both upper case)"
+POPUP_FALLEN,%s FALLS,Placeholders: %s character name
+POPUP_REVIVED,REVIVED,
+HUD_MEMBER_FALLEN,Fallen. Comes back with half health if the level is cleared.,
+TIP_HEALTH_MEMBER,%d / %d health.,"Placeholders: %d health, %d max health"
+TIP_PICK_MEMBER,Click to plan for this character.,
+INTENT_TARGET,at %s,Forecast phrase naming who an enemy attacks. Placeholders: %s character name
+PLAN_ACTOR_ENTRY,%s: %s,"Turn plan entry. Placeholders: %s character name, %s action"
+PARTY_NAMES,%s & %s,"Placeholders: %s first character, %s second character"
+PARTY_HEADING,YOUR PARTY,
+PARTY_SLOT_EMPTY,Character %d: pick one from the cards,Placeholders: %d slot number
+BTN_IN_PARTY,IN PARTY,
+BTN_CHOOSING_REPLACEMENT,CHOOSE WHO TO REPLACE,
+BTN_REPLACE_MEMBER,REPLACE WITH %s,Placeholders: %s character name
+BTN_CANCEL_REPLACE,CANCEL,
+ITEM_GIVE_TO,Give to:,
+DICE_OWN_DIE,OWN DIE,"Button text on a character's own die, which can never be swapped out"
+PARTY_INFO,Click characters in the carousel to add them to your party.,
+PARTY_INFO_REPLACE,"Click the party member %s should replace, or CANCEL.",Placeholders: %s character name
+PARTY_INFO_READY,Your party is ready: press PLAY. Click another character to swap one out.,
+PROMPT_SWITCH_SECTION,Switch,Button prompt: move between the character carousel and the party

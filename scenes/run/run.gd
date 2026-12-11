@@ -1,20 +1,23 @@
 extends Node3D
 
-## Root of a run. Loads the current level of the run map, populates it, places the player and hands over to the
-## turn controller. Once a level is clear it folds away around the player's tile and the levels the map leads on to
-## are offered (ExitChoice); the tile (player and all) takes on the chosen level's look and is carried to its start.
-## The run is saved as each level begins. A new run starts on the character select; death or clearing the final boss
-## ends it with the run summary. Streaks and the odd die fall through the void behind the board (Backdrop).
-## A run starts with seven dice: two each of movement, defence and attack, and the character's own (with their permanent
-## face upgrades), then [member starting_upgrades] free face upgrades that may only add the character's own effects
+## Root of a run. Loads the current level of the run map, populates it, places the party and hands over to the
+## turn controller. Once a level is clear it folds away around the party leader's tile (the first member) and the levels
+## the map leads on to are offered (ExitChoice); the tile (leader and all) takes on the chosen level's look and is
+## carried to its start, where the rest of the party drops in beside it.
+## The run is saved as each level begins. A new run starts on the character select, where the player picks a party of
+## RunData.PARTY_SIZE characters; the whole party falling or clearing the final boss ends it with the run summary.
+## Streaks and the odd die fall through the void behind the board (Backdrop).
+## A run starts with eight dice: one shared set of two each of movement, defence and attack, and each member's own die
+## (with its permanent face upgrades), which only ever acts for that member and never leaves the pool; then
+## [member starting_upgrades] free face upgrades that may only add the members' own effects
 ## (CharacterData.starting_effects). Rewards are mostly face upgrades (FaceUpgradeScreen): clearing a level (shops
 ## aside) may award one before it folds away, and chests may hold one. Ready-made dice come from bosses, chests,
 ## challenge rooms and shops; the pool is capped at RunData.max_dice, and a die found with a full pool is swapped in for
 ## another or left (DieAward). Defeating a boss fully heals, clears statuses, raises the pool cap by
-## [member boss_max_dice] and always gives face upgrades and a die - 7 dice at the start, 10 for the final biome; max
-## health never grows. Items (EquipmentAward) come only from chests, bosses and challenge rooms (EquipmentLoot); a
-## challenge room gives nothing else. Beating the final boss lets the player add a permanent face upgrade to one of the
-## character's starting dice (ProgressionData.permanent_upgrades).
+## [member boss_max_dice] and always gives face upgrades and a die - 8 dice at the start, 11 for the final biome; max
+## health never grows. Items (EquipmentAward) come only from chests, bosses and challenge rooms (EquipmentLoot) and go to
+## one member (a chest's to whoever opened it); a challenge room gives nothing else. Beating the final boss lets each
+## member add a permanent face upgrade to their own die (ProgressionData.permanent_upgrades).
 ## Normal and boss levels have a turn goal (LevelData.target_turns, shown by the ChallengeBanner): clearing within it
 ## adds bonus gold and makes the level's chance reward certain (a face upgrade on normal levels, the item on boss levels).
 ## Shop levels have a shop and maybe a bank (Building pieces): clicking one once the level is clear opens its menu
@@ -26,6 +29,9 @@ extends Node3D
 const MAIN_MENU_SCENE: String = "res://scenes/ui/main_menu/main_menu.tscn"
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/pieces/player.tscn")
+const TOP_BAR_SCENE: PackedScene = preload("res://scenes/ui/top_bar/top_bar.tscn")
+## How many of each CharacterData.SHARED_DICE the party shares
+const SHARED_DIE_COPIES: int = 2
 ## Screen fraction kept clear for the turn plan panel
 const PANEL_MARGIN: float = 0.22
 ## Screen fraction kept clear on the other side, for the equipment column
@@ -44,7 +50,7 @@ const DEBUG_NOT_PLANNING: String = "Only while planning a turn."
 const DEBUG_NOT_READY: String = "Only while planning a turn or once the level is clear."
 
 ## Most dice the pool can hold at the start (RunData.max_dice)
-@export var starting_max_dice: int = 7
+@export var starting_max_dice: int = 8
 ## Free face upgrades at the start of a run: one more of a face's number, or one of the character's own effects
 ## (CharacterData.starting_effects)
 @export var starting_upgrades: int = 2
@@ -84,7 +90,10 @@ const DEBUG_NOT_READY: String = "Only while planning a turn or once the level is
 @onready var turn: TurnController = $TurnController
 
 var board: Board
-var player: Player
+## The party's pieces, in party order (RunData.party); the first is the leader
+var party: Array[Player] = []
+## One health and status bar per member (the shared bar, %TopBar, holds gold and the pool)
+var _member_bars: Array[TopBar] = []
 var _grid_overlay: GridOverlay
 var _showcase_design: int = 0
 var _loading: bool = false
@@ -127,6 +136,7 @@ func _ready() -> void:
 	camera_rig.camera.add_child(backdrop)
 	turn.state_changed.connect(_on_turn_state_changed)
 	top_bar.turn = turn
+	_add_member_bars()
 	_tile_info = TileInfo.new()
 	hud.add_child(_tile_info)
 	_tile_info.row_y = dice_tray.row_screen_y
@@ -167,38 +177,77 @@ func _ready() -> void:
 	_die_tip_layer.layer = 34
 	add_child(_die_tip_layer)
 	var run := SaveManager.run_data
-	if run.character_id == "" or run.dice.is_empty():
-		var character_id := await character_picker.pick()
-		if character_id == &"":
+	if run.party.size() < RunData.PARTY_SIZE or run.dice.is_empty():
+		var ids := await character_picker.pick()
+		if ids.is_empty():
 			SceneManager.change_scene(MAIN_MENU_SCENE)
 			return
-		_start_run(character_id)
+		# A saved run from before parties can't be carried on
+		if SaveManager.has_run():
+			SaveManager.clear_run()
+		_start_run(ids)
 		await _starting_upgrades()
 	if not SaveManager.has_run():
+		run = SaveManager.run_data
 		run.map = RunMap.generate()
 		run.path = [0]
 	load_level()
 
 
-## Sets up a new run for [character_id]: its starting dice with their permanent upgrades, pool cap and full health.
-func _start_run(character_id: StringName) -> void:
-	var character: CharacterData = Database.get_content("characters", character_id)
+## Sets up a new run for the party [ids]: the shared dice, each member's own dice with their permanent upgrades, the
+## pool cap, empty equipment slots and full health.
+func _start_run(ids: Array[StringName]) -> void:
 	var run := SaveManager.run_data
-	run.character_id = character_id
-	run.set_dice([])
-	for i in character.starting_dice.size():
-		run.add_die(String(character.starting_dice[i]), SaveManager.progression_data.starting_upgrades(character_id, i))
-	run.max_dice = starting_max_dice
-	run.max_health = character.max_hp
-	run.health = character.max_hp
+	run.party.clear()
+	run.party_health.clear()
+	run.party_max_health.clear()
+	run.dice.clear()
+	run.die_upgrades.clear()
+	run.die_owners.clear()
+	for id in ids:
+		run.party.append(String(id))
+	for id in CharacterData.SHARED_DICE:
+		for copy in SHARED_DIE_COPIES:
+			run.add_die(String(id))
+	for member in run.party.size():
+		var character := run.character(member)
+		run.party_health.append(character.max_hp)
+		run.party_max_health.append(character.max_hp)
+		for i in character.own_dice():
+			run.add_die(String(character.starting_dice[i]), SaveManager.progression_data.starting_upgrades(character.id, i), member)
+	run.equipment.clear()
+	run.equipment.resize(run.party.size() * RunData.SLOTS_PER_MEMBER)
+	run.equipment.fill("")
+	run.max_dice = maxi(starting_max_dice, run.dice.size())
 
 
-## The new run's free face upgrades, offering only the character's own effects.
+## The new run's free face upgrades, offering only the members' own effects.
 func _starting_upgrades() -> void:
-	var character: CharacterData = Database.get_content("characters", StringName(SaveManager.run_data.character_id))
-	if character.starting_effects.is_empty():
+	var effects: Array[int] = []
+	var run := SaveManager.run_data
+	for member in run.party.size():
+		for effect in run.character(member).starting_effects:
+			if not effects.has(effect):
+				effects.append(effect)
+	if effects.is_empty():
 		return
-	await _upgrade.present(tr("REWARD_STARTING"), starting_upgrades, character.starting_effects)
+	await _upgrade.present(tr("REWARD_STARTING"), starting_upgrades, effects)
+
+
+## The members' health and status bars along the top, either side of the shared bar.
+func _add_member_bars() -> void:
+	for member in RunData.PARTY_SIZE:
+		var bar: TopBar = TOP_BAR_SCENE.instantiate()
+		bar.member = member
+		bar.turn = turn
+		hud.add_child(bar)
+		hud.move_child(bar, top_bar.get_index())
+		_member_bars.append(bar)
+
+
+## The party leader: the piece the level folds away around and carries to the next one.
+func leader() -> Player:
+	return party[0] if party.size() > 0 else null
 
 
 func _exit_tree() -> void:
@@ -248,19 +297,22 @@ func load_level(carried: HexTile = null) -> void:
 		await _retile(carried)
 		await _carry(carried)
 		old_board.queue_free()
-		player.reparent(board.pieces_root)
-		player.tile_id = -1
-		player.place(board, Hex.id(board.player_start))
+		leader().reparent(board.pieces_root)
+		leader().tile_id = -1
+		leader().place(board, Hex.id(board.player_start))
+		# The rest of the party went with the old board
+		party.resize(1)
 	else:
 		if old_board:
 			old_board.queue_free()
-		player = PLAYER_SCENE.instantiate()
-		player.character = Database.get_content("characters", run.character_id)
-		player.moved.connect(_on_player_moved)
-		board.add_piece(player, board.player_start)
+		party.clear()
+		party.append(_spawn_member(0, board.player_start))
 		camera_rig.frame_points(_frame_points())
+	for member in range(party.size(), run.party.size()):
+		var tile_id := board.nearest_free(Hex.id(board.player_start))
+		party.append(_spawn_member(member, Hex.coords(tile_id)))
 	turn.clear_hint = _clear_hint(index)
-	turn.setup(board, player, dice_tray, action_list, confirm_dialog, sacrifice_dialog, block_prompt, _attack_preview)
+	turn.setup(board, party, dice_tray, action_list, confirm_dialog, sacrifice_dialog, block_prompt, _attack_preview)
 	_challenge.start(turn, 0)
 	await board.play_intro(carried != null)
 	var level := RunMap.level(run, index)
@@ -270,6 +322,16 @@ func load_level(carried: HexTile = null) -> void:
 		await _challenge.start(turn, level.target_turns, true, _turn_goal_tip(level, RunMap.biome(run, index)))
 	_loading = false
 	turn.start_turn()
+
+
+## A new piece for party member [member] on [cell].
+func _spawn_member(member: int, cell: Vector2i) -> Player:
+	var piece: Player = PLAYER_SCENE.instantiate()
+	piece.character = SaveManager.run_data.character(member)
+	piece.member = member
+	piece.moved.connect(_on_player_moved.bind(piece))
+	board.add_piece(piece, cell)
+	return piece
 
 
 ## The turn plan's text once the level is clear, naming the shop / bank while they're open.
@@ -308,25 +370,25 @@ func _frame_points() -> PackedVector3Array:
 
 
 ## Turns [carried] into the new level's start tile (its terrain, in the new biome's look), lifting or lowering the
-## player with it.
+## leader with it.
 func _retile(carried: HexTile) -> void:
 	var start := board.get_tile(Hex.id(board.player_start))
 	var rise := start.top_height() - carried.top_height()
 	if not is_zero_approx(rise):
-		create_tween().tween_property(player, "position:y", player.position.y + rise, Anim.t(carried.retile_duration * 0.5)).set_delay(Anim.t(carried.retile_duration * 0.3))
+		create_tween().tween_property(leader(), "position:y", leader().position.y + rise, Anim.t(carried.retile_duration * 0.5)).set_delay(Anim.t(carried.retile_duration * 0.3))
 	await carried.retile(start.terrain, start.biome)
 
 
-## Moves [carried] and the player from where they left the old level to the new level's start while the camera follows.
+## Moves [carried] and the leader from where they left the old level to the new level's start while the camera follows.
 func _carry(carried: HexTile) -> void:
 	var start := board.to_global(board.cell_to_local(board.player_start))
 	var from := carried.global_position
-	var lift := player.global_position - from
+	var lift := leader().global_position - from
 	camera_rig.glide(_frame_points(), CARRY_DURATION)
 	var tween := create_tween()
 	tween.tween_method(func(t: float):
 		carried.global_position = from.lerp(start, t)
-		player.global_position = carried.global_position + lift, 0.0, 1.0, Anim.t(CARRY_DURATION)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		leader().global_position = carried.global_position + lift, 0.0, 1.0, Anim.t(CARRY_DURATION)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tween.finished
 
 
@@ -537,14 +599,14 @@ static func _shuffled(cells: Array[Vector2i], rng: RandomNumberGenerator) -> Arr
 	return cells
 
 
-## Takes any chest or Mystery piece on the player's new tile. A die, item or face upgrade in the chest is awarded
-## straight away, and a Mystery piece's unlock revealed, with the game paused mid-move.
-func _on_player_moved(_from_id: int, to_id: int) -> void:
+## Takes any chest or Mystery piece on a member's new tile. A die, item or face upgrade in the chest is awarded
+## straight away (an item to [piece]), and a Mystery piece's unlock revealed, with the game paused mid-move.
+func _on_player_moved(_from_id: int, to_id: int, piece: Player) -> void:
 	var contents := board.collect_loot(to_id)
 	var gold: int = contents.get("gold", 0)
 	if gold > 0:
 		SaveManager.run_data.add_gold(gold)
-		player.popup("+%d" % gold, Color(1, 0.82, 0.3))
+		piece.popup("+%d" % gold, Color(1, 0.82, 0.3))
 	var die_id: StringName = contents.get("die", &"")
 	var item_id: StringName = contents.get("item", &"")
 	var upgrade: bool = contents.get("upgrade", false)
@@ -554,7 +616,7 @@ func _on_player_moved(_from_id: int, to_id: int) -> void:
 		if die_id != &"":
 			await _award.present(Database.get_content("dice", die_id), tr("REWARD_FOUND_IN_CHEST"), SaveManager.run_data.max_dice)
 		if item_id != &"":
-			await _item_award.present(Database.get_content("equipment", item_id), tr("REWARD_FOUND_IN_CHEST"))
+			await _item_award.present(Database.get_content("equipment", item_id), tr("REWARD_FOUND_IN_CHEST"), piece.member)
 		if upgrade:
 			await _upgrade.present(tr("REWARD_FOUND_IN_CHEST"))
 		if mystery:
@@ -618,7 +680,7 @@ func _level_award() -> void:
 	if goal_met:
 		var gold := _turn_goal_gold(RunMap.biome(run, index))
 		run.add_gold(gold)
-		player.popup(tr("POPUP_GOLD") % gold, Color(1, 0.82, 0.3))
+		leader().popup(tr("POPUP_GOLD") % gold, Color(1, 0.82, 0.3))
 		await get_tree().create_timer(Anim.t(0.8)).timeout
 	if level.type == LevelData.Type.CHALLENGE:
 		if turn.turn_number > level.turn_limit:
@@ -650,23 +712,27 @@ func _upgrades(count: int, source: String) -> void:
 	await _upgrade.present(source, count)
 
 
-## Beating the final boss: the player adds a permanent face upgrade to one of the character's starting dice, while it has
-## fewer than ProgressionData.MAX_PERMANENT_UPGRADES. Saved straight away.
+## Beating the final boss: each member adds a permanent face upgrade to one of their own dice, while they have fewer
+## than ProgressionData.MAX_PERMANENT_UPGRADES. Saved straight away.
 func _permanent_upgrade() -> void:
 	var progression := SaveManager.progression_data
-	var character: CharacterData = Database.get_content("characters", StringName(SaveManager.run_data.character_id))
-	if not character or not progression.can_upgrade_permanently(character.id):
-		return
-	var types: Array[DieType] = []
-	for i in character.starting_dice.size():
-		types.append(character.starting_die(i, progression))
-	var source := tr("UPGRADE_PERMANENT_SOURCE") % [character.display_name,
-		progression.permanent_upgrades_of(character.id).size() + 1, ProgressionData.MAX_PERMANENT_UPGRADES]
-	var picks := await _upgrade.choose(types, tr("UPGRADE_PERMANENT_TITLE"), source)
-	if picks.is_empty():
-		return
-	for choice in picks:
-		progression.add_permanent_upgrade(character.id, choice.x, choice.y, choice.z as Symbol.Type)
+	var run := SaveManager.run_data
+	for member in run.party.size():
+		var character := run.character(member)
+		if not character or not progression.can_upgrade_permanently(character.id):
+			continue
+		var own := character.own_dice()
+		var types: Array[DieType] = []
+		for i in own:
+			types.append(character.starting_die(i, progression))
+		if types.is_empty():
+			continue
+		var source := tr("UPGRADE_PERMANENT_SOURCE") % [character.display_name,
+			progression.permanent_upgrades_of(character.id).size() + 1, ProgressionData.MAX_PERMANENT_UPGRADES]
+		var picks := await _upgrade.choose(types, tr("UPGRADE_PERMANENT_TITLE"), source)
+		# Picks name dice by their place in [types]: back to starting dice indices
+		for choice in picks:
+			progression.add_permanent_upgrade(character.id, own[choice.x], choice.y, choice.z as Symbol.Type)
 	SaveManager.save_data()
 
 
@@ -707,7 +773,7 @@ func _leave_level() -> void:
 		_hovered.set_hovered(false)
 	_hovered = null
 	var run := SaveManager.run_data
-	var tile_id := player.tile_id
+	var tile_id := leader().tile_id
 	await board.play_outro(tile_id)
 	var links := RunMap.next(run, RunMap.current_index(run))
 	links.sort_custom(func(a: int, b: int): return float(RunMap.node(run, a).row) < float(RunMap.node(run, b).row))
@@ -751,7 +817,7 @@ func _shop(shop: Building) -> void:
 			shop.sold[index] = true
 			if offer is UpgradeOffer:
 				run.upgrades_bought += 1
-			player.popup("-%d" % price, Color(1, 0.82, 0.3))
+			leader().popup("-%d" % price, Color(1, 0.82, 0.3))
 
 
 ## One deposit or withdrawal, then the bank closes. Banked gold lives in the progression, which is saved straight
@@ -846,19 +912,21 @@ func _on_turn_state_changed(state: TurnController.State) -> void:
 		await _leave_level()
 
 
-## Defeating a boss (the final one aside - the run ends): a full heal, statuses cleared and a bigger pool cap.
+## Defeating a boss (the final one aside - the run ends): a full heal for the party, statuses cleared and a bigger pool
+## cap.
 func _boss_bonus() -> void:
 	var run := SaveManager.run_data
 	run.max_dice += boss_max_dice
-	run.health = run.max_health
-	player.poisoned = false
-	player.stunned = false
-	player.frozen_next = false
-	player.burn = 0
-	player.popup(tr("POPUP_LEVEL_UP"), Color(0.5, 1.0, 0.4))
+	run.heal_party()
+	for piece in party:
+		piece.poisoned = false
+		piece.stunned = false
+		piece.frozen_next = false
+		piece.burn = 0
+		piece.popup(tr("POPUP_LEVEL_UP"), Color(0.5, 1.0, 0.4))
 	await get_tree().create_timer(Anim.t(0.8)).timeout
 	if boss_max_dice > 0:
-		player.popup(tr("POPUP_MAX_DICE") % boss_max_dice, Color(1.0, 0.82, 0.35))
+		leader().popup(tr("POPUP_MAX_DICE") % boss_max_dice, Color(1.0, 0.82, 0.35))
 		await get_tree().create_timer(Anim.t(0.8)).timeout
 
 
@@ -948,7 +1016,7 @@ func _on_debug_command(command: String, args: PackedStringArray) -> String:
 		"restart":
 			if not _can_debug(true):
 				return _debug_error(DEBUG_NOT_READY)
-			run.health = run.max_health
+			run.heal_party()
 			load_level()
 			return "Restarted %s." % RunMap.level(run, RunMap.current_index(run)).id
 		"mystery":
@@ -979,9 +1047,13 @@ func _on_debug_command(command: String, args: PackedStringArray) -> String:
 			if not run.dice.has(id):
 				return _debug_error("The player has no '%s' die." % id)
 			for i in count:
-				if run.dice.size() <= 1 or not run.dice.has(id):
+				var at := -1
+				for index in run.removable_dice():
+					if run.dice[index] == id:
+						at = index
+				if run.removable_dice().size() <= 1 or at == -1:
 					break
-				run.remove_die(run.dice.find(id))
+				run.remove_die(at)
 			return _debug_pool_changed()
 		"faceUpgrade":
 			if not _can_debug(true):
@@ -1000,8 +1072,11 @@ func _on_debug_command(command: String, args: PackedStringArray) -> String:
 				return _debug_error(DEBUG_NOT_PLANNING)
 			return _debug_showcase()
 		"heal":
-			run.health = run.max_health
-			return "Health %d / %d." % [run.health, run.max_health]
+			run.heal_party()
+			var healths := PackedStringArray()
+			for m in run.party.size():
+				healths.append("%d / %d" % [run.health(m), run.max_health(m)])
+			return "Health %s." % ", ".join(healths)
 		"addGold":
 			if not args[0].is_valid_int():
 				return _debug_error("Usage: debug: addGold <amount>, e.g. 'debug: addGold 100'.")
@@ -1079,7 +1154,7 @@ func _debug_set_level(args: PackedStringArray) -> String:
 		if data:
 			RunMap.node(data, index).level = String(level.id)
 			RunMap.node(data, index).biome = String(biome.id)
-	run.health = run.max_health
+	run.heal_party()
 	load_level()
 	return "This level is now " + _debug_node_text(run, index) + "."
 
@@ -1201,7 +1276,7 @@ func _debug_mystery() -> String:
 		return _debug_error("There's a Mystery piece here already.")
 	if SaveManager.progression_data.locked_content().is_empty():
 		return _debug_error("Nothing is left to unlock.")
-	var cells := _mystery_cells(player.tile_id)
+	var cells := _mystery_cells(leader().tile_id)
 	if cells.is_empty():
 		return _debug_error("No free tile for it.")
 	board.spawn_mystery(cells.pick_random()).play_intro()

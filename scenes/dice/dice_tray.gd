@@ -5,6 +5,8 @@ extends Node3D
 ## Sequence: board dims, tray slides in, dice drop straight down into it from above the top of the screen (inside a
 ## tall invisible tube so none escape), settle, fly over the front rim to a grouped row along the bottom of the
 ## screen showing their results, and the tray slides out. Dice stay in the row until the next roll or clear().
+## Party members' own dice ([member sides]) sit at their end of the row - the first member's on the left, the
+## second's on the right - set apart by a double gap.
 ## With the quick dice setting the tray, dim and physics are skipped and the dice land straight in the row.
 ## The tray is authored in "tray units" (10 x 7 felt) and scaled so it always fills the same part of the screen.
 ## Dice and tray are on render layer 2 with their own light.
@@ -46,6 +48,9 @@ const DESIGN_VIEW_DISTANCE: float = 16.7
 
 var camera: Camera3D
 var dice: Array[Die3D] = []
+## Pool index -> end of the row a die belongs at: 0 left, 1 right, -1 (or missing) with the shared dice in the middle.
+## Set before each roll
+var sides: Dictionary[int, int] = {}
 var rolling: bool = false
 ## Row order from the last roll, kept so the row can be re-laid out in place
 var _row_order: Array[DieResult] = []
@@ -358,10 +363,13 @@ func _arrange_row(results: Array[DieResult]) -> void:
 		await last.finished
 
 
-## Sets [_row_order] from [results]: grouped attack, defence, move, other; within a group, higher totals first.
+## Sets [_row_order] from [results]: the first member's own dice, then the shared ones grouped attack, defence, move,
+## other, then the second member's; within a group, higher totals first.
 func _sort_row(results: Array[DieResult]) -> void:
 	_row_order = results.duplicate()
 	_row_order.sort_custom(func(a: DieResult, b: DieResult):
+		if _section(a) != _section(b):
+			return _section(a) < _section(b)
 		if a.category() != b.category():
 			return a.category() < b.category()
 		if a.value() != b.value():
@@ -395,14 +403,22 @@ func _replace_in_row(fresh: Array[DieResult]) -> void:
 	_sort_row(_row_order)
 
 
-## World transform of each row slot, in [_row_order], with a gap between groups.
+## Where [result] goes in the row: 0 the first member's end, 1 the shared middle, 2 the second member's end.
+func _section(result: DieResult) -> int:
+	var side: int = sides.get(result.index, -1)
+	return 1 if side < 0 else (0 if side == 0 else 2)
+
+
+## World transform of each row slot, in [_row_order], with a gap between groups and twice that around members' own dice.
 func _row_targets() -> Array[Transform3D]:
 	var xs: Array[float] = []
 	var x := 0.0
 	for i in _row_order.size():
 		if i > 0:
 			x += row_spacing_px
-			if _row_order[i].category() != _row_order[i - 1].category():
+			if _section(_row_order[i]) != _section(_row_order[i - 1]):
+				x += group_gap_px * 2.0
+			elif _row_order[i].category() != _row_order[i - 1].category():
 				x += group_gap_px
 		xs.append(x)
 	var screen := get_viewport().get_visible_rect().size

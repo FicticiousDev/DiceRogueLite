@@ -91,15 +91,16 @@ func record_run(run: RunData, outcome: Outcome) -> void:
 	_record_bosses(run)
 
 
-## Adds the bosses [run] defeated (its "boss_defeated:<boss id>" counters) to its character's.
+## Adds the bosses [run] defeated (its "boss_defeated:<boss id>" counters) to every party member's.
 func _record_bosses(run: RunData) -> void:
-	var beaten: Array = bosses_defeated_by.get(run.character_id, [])
-	for key in run.counters:
-		var boss := String(key).trim_prefix("boss_defeated:")
-		if boss != String(key) and boss not in beaten:
-			beaten.append(boss)
-	if not beaten.is_empty():
-		bosses_defeated_by[run.character_id] = beaten
+	for character_id in run.party:
+		var beaten: Array = bosses_defeated_by.get(character_id, []).duplicate()
+		for key in run.counters:
+			var boss := String(key).trim_prefix("boss_defeated:")
+			if boss != String(key) and boss not in beaten:
+				beaten.append(boss)
+		if not beaten.is_empty():
+			bosses_defeated_by[character_id] = beaten
 
 
 ## True if [character_id] has defeated the boss [boss_id] in a finished run.

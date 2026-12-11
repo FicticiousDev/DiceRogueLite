@@ -3,7 +3,7 @@ extends CanvasLayer
 
 ## Last stand prompt: pick a die from the pool to sacrifice, or accept defeat. Each die is a card that can be turned
 ## or clicked for its six faces. Offered once per level (TurnController._last_stand).
-## Use: var index: int = await dialog.ask(SaveManager.run_data.pool_types())  (-1 = no sacrifice)
+## Use: var index: int = await dialog.ask(types) - index into [types] (the dice that may leave the pool), -1 = no sacrifice
 
 signal answered(index: int)
 
