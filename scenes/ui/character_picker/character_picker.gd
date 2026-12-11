@@ -398,7 +398,9 @@ func _card(character: CharacterData) -> Control:
 	box.add_child(_boss_gems(character))
 	var portrait := _portrait(character, unlocked)
 	box.add_child(portrait[0])
-	box.add_child(_label(character.display_name, 42, HORIZONTAL_ALIGNMENT_CENTER))
+	var name_label := _label(character.display_name, 42, HORIZONTAL_ALIGNMENT_CENTER)
+	UITheme.fit_label(name_label, 42, 24)
+	box.add_child(name_label)
 
 	box.add_child(_gap(4))
 	var stats := HBoxContainer.new()

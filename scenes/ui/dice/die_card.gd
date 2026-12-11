@@ -40,7 +40,7 @@ static func create(type: DieType, view_size: float = 110.0, button_text: String 
 	var name_label := Label.new()
 	name_label.text = type.display_name
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.add_theme_font_size_override("font_size", 24)
+	UITheme.fit_label(name_label, 24)
 	name_label.add_theme_color_override("font_color", Rarity.COLORS[type.rarity].lightened(0.2))
 	name_label.custom_minimum_size.x = view_size
 	box.add_child(name_label)

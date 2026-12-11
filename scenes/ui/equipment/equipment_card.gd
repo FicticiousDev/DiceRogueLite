@@ -38,7 +38,7 @@ static func create(equipment: EquipmentData, width: float = 420.0, button_text: 
 	row.add_child(info)
 	var name_label := Label.new()
 	name_label.text = equipment.display_name
-	name_label.add_theme_font_size_override("font_size", 28)
+	UITheme.fit_label(name_label, 28)
 	name_label.add_theme_color_override("font_color", Rarity.COLORS[equipment.rarity].lightened(0.2))
 	info.add_child(name_label)
 	var kind := Label.new()

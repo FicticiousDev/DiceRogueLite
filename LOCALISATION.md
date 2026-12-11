@@ -18,6 +18,10 @@ All player-facing text lives in `localisation/strings.csv` (Godot's native CSV t
 - `ButtonPrompt` captions are keys (`PROMPT_SELECT`, ...).
 - Scene `text` properties (Label, Button, ...) hold keys directly; Godot auto-translates them.
 
+## Layout
+- Translations run longer than English. A single-line label in a fixed-width spot (card names, character names) uses `UITheme.fit_label(label, size)`: the font shrinks to fit the width instead of the label widening its card (Godot 4.8 `resize_font_to_fit`). Use it for new labels of that kind; wrapped text stays `autowrap_mode` as before.
+- Check layouts with the editor's translation preview set to **pseudolocalization** (Godot 4.8), which lengthens and accents every string, without adding a language.
+
 ## Not localised
 Debug-only text (debug menu, debug popups, tile debug info, `print` / `push_*` output) and the `_archived/` folder.
 

@@ -19,3 +19,12 @@ static func watch(root: Node) -> void:
 static func apply(node: Node) -> void:
 	if node is Control and node.theme == null:
 		node.theme = BASE
+
+
+## Makes single-line [param label] shrink its font from [param max_size] down to [param min_size] to fit its width, instead of
+## growing (longer translations). Clipped below that. The width must come from the layout (a fixed-width card or minimum size).
+static func fit_label(label: Label, max_size: int, min_size: int = 14) -> void:
+	label.clip_text = true
+	label.resize_font_to_fit = true
+	label.maximum_font_size = max_size
+	label.minimum_font_size = min_size
