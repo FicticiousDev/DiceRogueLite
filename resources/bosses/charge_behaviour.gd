@@ -75,14 +75,14 @@ func plan(board: Board, boss: Enemy, target_tile: int) -> Array[int]:
 
 
 ## Up to [member EnemyData.move] tiles from the boss along [offset]; stops before a wall or a fixed piece (anything but
-## a player or enemy).
+## a player or enemy), and at the edge of its room while it guards one (Enemy.guarding).
 func line(board: Board, boss: Enemy, offset: Vector2i) -> Array[int]:
 	var path: Array[int] = []
 	var cell := Hex.coords(boss.tile_id)
 	for step in boss.data.move:
 		cell += offset
 		var tile_id := Hex.id(cell)
-		if not board.is_walkable(tile_id):
+		if not board.is_walkable(tile_id) or (boss.guarding and board.room_of(tile_id) != boss.room):
 			break
 		var piece := board.get_piece(tile_id)
 		if piece != null and piece.blocks_movement and not (piece is Player or piece is Enemy):

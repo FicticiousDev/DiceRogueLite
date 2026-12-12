@@ -6,8 +6,9 @@ extends Node3D
 
 signal intro_finished
 
-## EXIT is no longer placed (the exits are offered once the level is clear); it keeps the marker tileset's indices
-enum Marker { PLAYER_START, ENEMY, OBSTACLE, EXIT, LOOT, SHOP, BANK, BOSS_POINT }
+## EXIT_ZONE: the tiles of a reach-exit level's exit (2-3 neighbouring tiles, marked but not an obstacle). TARGET: where a
+## kill-target level's target enemy stands. DOOR: a doorway between two rooms (see [member rooms])
+enum Marker { PLAYER_START, ENEMY, OBSTACLE, EXIT_ZONE, LOOT, SHOP, BANK, BOSS_POINT, TARGET, DOOR }
 
 const HEX_TILE_SCENE: PackedScene = preload("res://scenes/board/hex_tile.tscn")
 const OBSTACLE_SCENE: PackedScene = preload("res://scenes/pieces/obstacle.tscn")
@@ -31,6 +32,12 @@ var biome: BiomeData
 
 var tiles: Dictionary[int, HexTile] = {}
 var player_start: Vector2i
+## Tile ids of the exit zone (Marker.EXIT_ZONE); empty on levels without one
+var exit_tiles: Array[int] = []
+## Room of every tile: walkable areas joined without crossing a DOOR tile, numbered from 0. Door tiles are -1 and
+## belong to the rooms on either side ([member door_rooms]). A level without doors is one room
+var rooms: Dictionary[int, int] = {}
+var door_rooms: Dictionary[int, Array] = {}
 ## Distinct tile-top heights, tallest first. Picking starts at the tallest.
 var _top_heights: Array[float] = []
 var _highlighted: Array[int] = []
@@ -76,10 +83,15 @@ func _build() -> void:
 
 	for cell in get_marker_cells(Marker.BOSS_POINT):
 		tiles[Hex.id(cell)].show_marked()
+	for cell in get_marker_cells(Marker.EXIT_ZONE):
+		if tiles.has(Hex.id(cell)):
+			exit_tiles.append(Hex.id(cell))
+			tiles[Hex.id(cell)].show_exit()
 
 	var starts := get_marker_cells(Marker.PLAYER_START)
 	player_start = starts[0] if starts.size() > 0 else layout.get_used_cells()[0]
 
+	_build_rooms()
 	_build_astar()
 	for cell in get_marker_cells(Marker.OBSTACLE):
 		add_piece(OBSTACLE_SCENE.instantiate(), cell)
@@ -401,6 +413,11 @@ func get_neighbours(tile_id: int) -> Array[int]:
 	return result
 
 
+## True if [tile_id] is part of the exit zone.
+func is_exit(tile_id: int) -> bool:
+	return exit_tiles.has(tile_id)
+
+
 func is_walkable(tile_id: int) -> bool:
 	return tiles.has(tile_id) and Terrain.is_walkable(tiles[tile_id].terrain)
 
@@ -419,6 +436,50 @@ func move_cost(tile_id: int) -> int:
 ## Damage to a piece starting its turn on [tile_id] (hazardous terrain), or 0.
 func hazard_damage(tile_id: int) -> int:
 	return Terrain.hazard_damage(tiles[tile_id].terrain) if tiles.has(tile_id) else 0
+
+
+## Splits the walkable tiles into rooms at the DOOR tiles (walls and empty cells bound them; obstacles don't).
+func _build_rooms() -> void:
+	rooms.clear()
+	door_rooms.clear()
+	for cell in get_marker_cells(Marker.DOOR):
+		if tiles.has(Hex.id(cell)):
+			rooms[Hex.id(cell)] = -1
+	var count := 0
+	for tile_id in tiles:
+		if rooms.has(tile_id) or not is_walkable(tile_id):
+			continue
+		rooms[tile_id] = count
+		var frontier: Array[int] = [tile_id]
+		while frontier.size() > 0:
+			for next in get_neighbours(frontier.pop_back()):
+				if not rooms.has(next) and is_walkable(next):
+					rooms[next] = count
+					frontier.append(next)
+		count += 1
+	for tile_id in rooms:
+		if rooms[tile_id] != -1:
+			continue
+		var sides: Array[int] = []
+		for next in get_neighbours(tile_id):
+			if rooms.get(next, -1) != -1 and not sides.has(rooms[next]):
+				sides.append(rooms[next])
+		door_rooms[tile_id] = sides
+
+
+## Room of [tile_id] (-1: a door or not walkable).
+func room_of(tile_id: int) -> int:
+	return rooms.get(tile_id, -1)
+
+
+## The rooms a piece on [tile_id] is in: its room, or both sides of a door.
+func rooms_at(tile_id: int) -> Array[int]:
+	var result: Array[int] = []
+	if door_rooms.has(tile_id):
+		result.assign(door_rooms[tile_id])
+	elif room_of(tile_id) != -1:
+		result.append(room_of(tile_id))
+	return result
 
 
 func get_marker_cells(marker: Marker) -> Array[Vector2i]:
@@ -541,6 +602,9 @@ func find_reachable(ctx: MoveContext) -> Array[int]:
 		for next in get_neighbours(current):
 			var step: int = ctx.cost_func.call(next)
 			if step < 0 or ctx.blocked.has(next) or not (is_passable(next) or ctx.ignores(get_piece(next))):
+				continue
+			# An enemy guarding its room never leaves it (doorways included)
+			if ctx.room != -1 and room_of(next) != ctx.room:
 				continue
 			var total: int = ctx.costs[current] + step
 			if total <= ctx.budget and (not ctx.costs.has(next) or total < ctx.costs[next]):

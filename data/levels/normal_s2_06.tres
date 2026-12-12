@@ -7,5 +7,5 @@
 script = ExtResource("1")
 id = &"normal_s2_06"
 scene = ExtResource("2")
-stage = 2
+stage = 0
 target_turns = 7

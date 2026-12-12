@@ -1,8 +1,8 @@
 class_name TileInfo
 extends PanelContainer
 
-## Strip just above the dice row naming the hovered tile: its terrain, the cost to move onto it, any hazard damage and
-## the piece on it.
+## Strip just above the dice row naming the hovered tile: its terrain (and whether it's part of the exit), the cost to
+## move onto it, any hazard damage and the piece on it (an enemy marked as the target or as inactive).
 
 const MOVE: Texture2D = preload("res://assets/ui/icons/move.png")
 ## Gap between the strip and the centre of the dice row, in pixels
@@ -78,6 +78,8 @@ func show_tile(board: Board, tile_id: int) -> void:
 	var tile := board.get_tile(tile_id)
 	_swatch_style.bg_color = Terrain.COLORS[tile.terrain]
 	_terrain.text = tr("TERRAIN_" + Terrain.Type.keys()[tile.terrain])
+	if board.is_exit(tile_id):
+		_terrain.text += "  ·  " + tr("TILE_EXIT")
 	var cost := board.move_cost(tile_id)
 	_cost.text = tr("TILE_MOVE_COST") % cost if cost > 0 else tr("TILE_IMPASSABLE")
 	var hazard := board.hazard_damage(tile_id)
@@ -101,7 +103,15 @@ static func piece_name(board: Board, tile_id: int) -> String:
 	if piece is Player:
 		return piece.character.display_name if piece.character else TranslationServer.translate("PIECE_PLAYER")
 	if piece is Enemy:
-		return piece.data.display_name
+		var enemy := piece as Enemy
+		var text := enemy.data.display_name
+		if enemy.is_target:
+			text += "  " + TranslationServer.translate("PIECE_TARGET_SUFFIX")
+		if not enemy.active:
+			text += "  " + TranslationServer.translate("PIECE_INACTIVE_SUFFIX")
+		elif enemy.guarding:
+			text += "  " + TranslationServer.translate("PIECE_GUARDING_SUFFIX")
+		return text
 	if piece is Building:
 		return (TranslationServer.translate("PIECE_SHOP") if piece.kind == Building.Kind.SHOP else TranslationServer.translate("PIECE_BANK")) + ("  " + TranslationServer.translate("PIECE_CLOSED_SUFFIX") if piece.closed else "")
 	if piece:

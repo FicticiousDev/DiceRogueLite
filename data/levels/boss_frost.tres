@@ -8,4 +8,4 @@ script = ExtResource("1")
 id = &"boss_frost"
 type = 4
 scene = ExtResource("2")
-target_turns = 9
+target_turns = 8

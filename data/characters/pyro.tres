@@ -16,7 +16,7 @@ id = &"ignite"
 active = true
 charge_cost = 10
 fire = true
-crit_highest = false
+crit_highest = true
 
 [resource]
 script = ExtResource("2_character")

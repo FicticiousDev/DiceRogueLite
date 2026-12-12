@@ -337,7 +337,7 @@ HELP_STUN_IMMUNE,Immune to stun.,
 HELP_SYMBOL_ATTACK,"Attack %d: deals %d damage, less the target's defence. Combine attack dice for one bigger hit.",
 HELP_SYMBOL_BUFF,Buff: +1 to every other rolled %s die this turn (no die goes above %d). Used automatically.,
 HELP_SYMBOL_CHARGE,"Charge: rush in a straight line, ignoring terrain and passing through enemies. Each enemy passed takes %d damage, is knocked aside and dragged along (pinned: +%d). Lost if combined with movement dice without charge.","Placeholders: %d damage, %d pin bonus"
-HELP_SYMBOL_HEAL,Heal %d: restores %d health once the re-roll is done (or cures poison instead). Used automatically.,Placeholders: %d %d (both the heal amount)
+HELP_SYMBOL_HEAL,Heal %d: restores %d health to the member using it (or cures poison instead). Plan it like a move or an attack. The Healer’s own heal dice can heal the other members too.,Placeholders: %d %d (both the heal amount)
 HELP_SYMBOL_CRIT,Critical: doubles the highest die in the attack – this one or another die combined with it.,
 HELP_SYMBOL_DEFENCE,Defence %d: blocks %d damage from a hit. Kept all turn and spent when you're hit.,
 HELP_SYMBOL_DODGE,Dodge: avoids one whole hit. Kept all turn and spent when you're hit.,
@@ -388,7 +388,7 @@ UPGRADE_OPTION_ADD,Add %s,Upgrade option: a new effect. Placeholders: %s symbol 
 UPGRADE_RARITY_UP,%s → %s,The die’s rarity before and after. Placeholders: %s %s
 UPGRADE_SOURCE_COUNT,%s  ·  %d of %d,"Placeholders: %s reward source, %d %d"
 UPGRADE_PERMANENT_TITLE,PERMANENT UPGRADE,
-UPGRADE_PERMANENT_SOURCE,Kept by the %s’s starting dice in every run from now on  ·  %d of %d,"Placeholders: %s character name, %d %d"
+UPGRADE_PERMANENT_SOURCE,Kept by the %s’s own die in every run from now on  ·  %d to spend (one for each different boss defeated),"Placeholders: %s character name, %d upgrades to spend"
 UPGRADE_CARD_SIGN,+1,
 UPGRADE_CARD_NAME,Face upgrade,
 UPGRADE_CARD_DESC,"Add one symbol to a face of one of your dice, for the rest of the run. Each one you buy makes the next dearer.",
@@ -461,7 +461,7 @@ CHARACTER_HP,%d HP,Character card max health. Placeholders: %d
 CHARACTER_LOCKED_HEADING,LOCKED,
 CHARACTER_TO_UNLOCK,To unlock: %s,Placeholders: %s
 CHARACTER_PROGRESS,Progress: %s,Placeholders: %s
-CHARACTER_PERMANENT_UPGRADES,Permanent upgrades: %d / %d,Placeholders: %d %d
+CHARACTER_PERMANENT_UPGRADES,Permanent upgrades: %d / %d,"Placeholders: %d spent, %d earned (one per different boss defeated)"
 CHARACTER_BOSS_DEFEATED,Boss of %s – defeated with this character.,Boss gem tooltip. Placeholders: %s biome name
 CHARACTER_BOSS_UNDEFEATED,Boss of %s – not yet defeated with this character.,Boss gem tooltip. Placeholders: %s biome name
 TILE_HAZARD,%d damage each turn,Placeholders: %d. Hazardous terrain: damage to a piece that starts its turn there
@@ -601,21 +601,21 @@ ABILITY_BLAST_DESC,When charged: an attack also hits every tile within 2 of the 
 ABILITY_BLAST_NAME,Blast,
 ABILITY_BLINK_DESC,"Passive: every move is a teleport – any free tile in range and line of sight, terrain ignored.",
 ABILITY_BLINK_NAME,Blink,
-ABILITY_BLUR_DESC,Passive: enemy attacks are twice as likely to miss you.,
+ABILITY_BLUR_DESC,Passive: enemy attacks are three times as likely to miss you.,
 ABILITY_BLUR_NAME,Blur,
 ABILITY_BULWARK_DESC,Passive: standing firm (not moved this turn) blocks 2 of every hit instead of 1.,
 ABILITY_BULWARK_NAME,Bulwark,
 ABILITY_CHAIN_ARMOUR_DIE_DESC,Passive: rolls an extra die every turn showing 2 shields.,
 ABILITY_CHAIN_ARMOUR_DIE_NAME,Defence 2 die,
-ABILITY_DEADEYE_DESC,"Passive: +1 damage against enemies 4 or more tiles away, added after crits; -1 against an adjacent enemy.",
+ABILITY_DEADEYE_DESC,"Passive: +1 damage against enemies 3 tiles away and +2 from 4 tiles, added after crits.",
 ABILITY_DEADEYE_NAME,Deadeye,
-ABILITY_IGNITE_DESC,When charged: an attack sets what it hits on fire - half the damage dealt again at the start of the next round.,
+ABILITY_IGNITE_DESC,"When charged: an attack crits its highest die and sets what it hits on fire - half the damage dealt again at the start of the next round.",
 ABILITY_IGNITE_NAME,Ignite,
 ABILITY_INNER_PEACE_DESC,Passive: heal 1 at the end of every round.,
 ABILITY_INNER_PEACE_NAME,Inner Peace,
 ABILITY_IRON_WALL_DESC,Passive: you always roll an extra defence die showing 2.,
 ABILITY_IRON_WALL_NAME,Iron Wall,
-ABILITY_LEAP_DESC,"When charged: leap up to 5 tiles (like a teleport), dealing 7 damage to every enemy you leap over.",
+ABILITY_LEAP_DESC,"When charged: leap up to 5 tiles (like a teleport), dealing 8 damage to every enemy you leap over.",
 ABILITY_LEAP_NAME,Leap,
 ABILITY_MEND_DESC,"Once per level, as an action: heal 2 health (or cure poison).",
 ABILITY_MEND_NAME,Mend,
@@ -635,7 +635,7 @@ ABILITY_QUICK_STRIKE_DESC,"Passive: you always strike first, even against enemie
 ABILITY_QUICK_STRIKE_NAME,Quick Strike,
 ABILITY_REDIRECT_DESC,"When charged and you’re hit: send the hit, doubled, to up to 3 random enemies next to you instead.",
 ABILITY_REDIRECT_NAME,Redirect,
-ABILITY_RIFT_STEP_DESC,"When charged: teleport up to 6 tiles, dealing 6 damage to every enemy you pass over; your next attack this turn is a crit.",
+ABILITY_RIFT_STEP_DESC,"When charged: teleport up to 7 tiles, dealing 8 damage to every enemy you pass over; your next attack this turn is a crit.",
 ABILITY_RIFT_STEP_NAME,Rift Step,
 ABILITY_SANCTIFIED_DESC,Passive: you can't be stunned or poisoned.,
 ABILITY_SANCTIFIED_NAME,Sanctified,
@@ -643,7 +643,7 @@ ABILITY_SCALE_ARMOUR_DIE_DESC,Passive: rolls an extra die every turn showing 3 s
 ABILITY_SCALE_ARMOUR_DIE_NAME,Defence 3 die,
 ABILITY_SHIELD_BLOCK_DESC,When charged: completely block one attack.,
 ABILITY_SHIELD_BLOCK_NAME,Shield Block,
-ABILITY_SHIELD_CHARGE_DESC,"When charged: charge up to 4 tiles (like a teleport), dealing 6 damage that ignores defence to every enemy in the way and knocking them aside (+1 damage to any with no room to go).",
+ABILITY_SHIELD_CHARGE_DESC,"When charged: charge up to 4 tiles (like a teleport), dealing 7 damage that ignores defence to every enemy in the way and knocking them aside (+1 damage to any with no room to go).",
 ABILITY_SHIELD_CHARGE_NAME,Shield Charge,
 ABILITY_SMOKE_DESC,Passive: ranged enemies have 1 less range.,
 ABILITY_SMOKE_NAME,Smoke,
@@ -859,3 +859,40 @@ PARTY_INFO,Click characters in the carousel to add them to your party.,
 PARTY_INFO_REPLACE,"Click the party member %s should replace, or CANCEL.",Placeholders: %s character name
 PARTY_INFO_READY,Your party is ready: press PLAY. Click another character to swap one out.,
 PROMPT_SWITCH_SECTION,Switch,Button prompt: move between the character carousel and the party
+LEVEL_GOAL_KILL_ALL,Defeat all enemies,"Normal level goal name (exit choice, run map, goal banner in capitals)"
+LEVEL_GOAL_REACH_EXIT,Reach the exit,Normal level goal name
+LEVEL_GOAL_KILL_TARGET,Defeat the target,Normal level goal name
+TIP_GOAL_KILL_ALL,Defeat every enemy on the level.,
+TIP_GOAL_REACH_EXIT,End a round with every living party member standing on the exit (the glowing tiles).,
+TIP_GOAL_KILL_TARGET,"Defeat the target, marked with a crosshair. The other enemies leave once it falls.",
+TIP_GOAL_TURN_LIMIT,"If it isn't done by the end of turn %d, the run is lost.",Appended to a TIP_GOAL_* line. Placeholders: %d last allowed turn
+TIP_GOAL_ROOMS,"Enemies wake when you step into their room, and don't leave it until you hit them.",Appended to the goal tip on normal levels
+POPUP_ALERTED,Alerted!,Over an enemy that has just woken (the party entered its room or hit it)
+POPUP_OUT_OF_TURNS,Out of turns!,
+GAMEOVER_OUT_OF_TURNS,OUT OF TURNS,Run summary title when a level's turn limit ran out
+BANNER_NO_LIMIT,No turn limit,
+BANNER_WITHIN_TURNS,"Within %d turns, or the run is lost",Placeholders: %d
+BANNER_BONUS_WITHIN,Clear within %d turns for a bonus,Placeholders: %d
+BANNER_BONUS_TURN_OF,Turn %d  ·  bonus if cleared by turn %d,"Placeholders: %d current turn, %d turn goal"
+BANNER_LEVEL_GOAL_MET,GOAL MET,
+BANNER_CLEARED_TURN,Done on turn %d,Placeholders: %d
+BANNER_OUT_OF_TURNS,OUT OF TURNS,
+BANNER_TURN_LIMIT_RUN_LOST,Turn limit of %d passed: the run is lost,Placeholders: %d
+BANNER_GOAL_HARD_LAST,%s  ·  LAST TURN,Placeholders: %s goal name in capitals
+TILE_EXIT,Exit,Tile strip: the tile is part of the exit
+PIECE_TARGET_SUFFIX,(target),After an enemy's name in the tile strip
+PIECE_INACTIVE_SUFFIX,(inactive),After an enemy's name in the tile strip: the party hasn't entered its room yet
+PIECE_GUARDING_SUFFIX,(guarding its room),After an enemy's name in the tile strip: awake but won't leave its room until hit
+PLAN_HEAL,Heal %d  →  %s,"Placeholders: %d heal, %s member name"
+PLAN_DRAFT_HEAL,Heal %d  →  …,Placeholders: %d
+HINT_HEAL_RANGE,Heal %d: click a highlighted party member (up to %d tiles away).  Click more heal dice to combine them.  Right-click to cancel.,"Placeholders: %d heal, %d range"
+HINT_HEAL_SELF,Heal %d: click %s to heal them (only the Healer’s own heal dice reach the others).  Click more heal dice to combine them.  Right-click to cancel.,"Placeholders: %d heal, %s member name"
+BTN_SPEND_UPGRADES,SPEND UPGRADES: %s,Party panel of the character select. Placeholders: %s character name
+BTN_RESET_UPGRADES,RESET UPGRADES: %s,"Party panel of the character select: clears the character’s permanent upgrades and spends them again. Placeholders: %s character name"
+CHARACTER_HEALER_NAME,Healer,
+ABILITY_SANCTUARY_NAME,Sanctuary,
+ABILITY_SANCTUARY_DESC,Passive: always dodge the first attack aimed at you each round.,
+ABILITY_RESURRECT_NAME,Resurrect,
+ABILITY_RESURRECT_DESC,"When charged, as an action: bring a fallen party member back with half their health.",
+DIE_REMEDY_NAME,Remedy Die,
+CHALLENGE_UNLOCK_HEALER_DESC,Revive fallen party members 10 times (clearing a level with a fallen member counts).,

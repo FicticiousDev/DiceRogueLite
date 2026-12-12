@@ -5,6 +5,7 @@ extends Node3D
 ## - [EnemyHealthBar] (health, defence bar, retaliation sword, boss crown) on the piece's top edge, just in front of it so it draws over the
 ##   frame, with the [EnemyInfo] row of chips above it; both tilt back together about the bar's base towards the camera
 ## - status badges (stunned, poisoned, on fire, fuse lit) stacked down the piece's top-right corner, faded while only planned
+## - a crosshair badge in the top-left corner on a kill-target level's target
 ## Viewports are drawn at roughly twice screen density at the usual camera distance; much more and the textures
 ## alias when shrunk (they have no mipmaps).
 
@@ -18,6 +19,8 @@ const POISON_COLOR: Color = Color(0.55, 1.0, 0.45)
 const FIRE_COLOR: Color = Color(1.0, 0.55, 0.2)
 const FUSE: Texture2D = preload("res://assets/ui/icons/fuse.png")
 const FUSE_COLOR: Color = Color(1.0, 0.3, 0.15)
+const TARGET: Texture2D = preload("res://assets/ui/icons/levels/target.png")
+const TARGET_COLOR: Color = Color(1.0, 0.3, 0.25)
 const HEALTH_PIXEL_SIZE: float = 0.0065
 ## Health bar width relative to the piece's
 const HEALTH_WIDTH_SCALE: float = 1.38
@@ -42,6 +45,7 @@ var _stun: Sprite3D
 var _poison: Sprite3D
 var _fire: Sprite3D
 var _fuse: Sprite3D
+var _target: Sprite3D
 
 
 func setup(enemy: Enemy) -> void:
@@ -64,6 +68,7 @@ func setup(enemy: Enemy) -> void:
 	_poison = _badge(POISON, POISON_COLOR)
 	_fire = _badge(FIRE, FIRE_COLOR)
 	_fuse = _badge(FUSE, FUSE_COLOR)
+	_target = _badge(TARGET, TARGET_COLOR)
 
 
 func _process(_delta: float) -> void:
@@ -107,6 +112,9 @@ func _update_badges() -> void:
 			badge.position = corner
 			_set_alpha(badge, 1.0 if entry[1] else 0.45)
 			corner.y -= BADGE_SIZE * 1.05
+	_target.visible = _enemy.is_target
+	if _target.visible:
+		_target.position = Vector3(-cutout.width() / 2.0 + BADGE_SIZE / 2.0, cutout.height - BADGE_SIZE / 2.0, cutout.thickness / 2.0 + 0.015)
 
 
 func _pitch_towards(camera: Camera3D, from: Vector3) -> float:

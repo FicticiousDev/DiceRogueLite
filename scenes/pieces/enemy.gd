@@ -2,6 +2,10 @@ class_name Enemy
 extends BoardPiece
 
 ## An enemy piece built from [EnemyData]. Spawned from ENEMY markers (or summoned by a boss).
+## On normal levels enemies start inactive ([member active]) and guard their room ([member room], [member guarding]):
+## they don't move or attack until a living party member steps into their room (or the party hits one of its enemies),
+## then stay active for the rest of the level, but don't walk out of the room until the party hits them. An outline on
+## their hex shows which: red active, grey inactive, orange while the plan would wake them.
 
 signal died
 ## Its stats changed during the fight (a boss changing form): the overhead info rebuilds
@@ -9,6 +13,12 @@ signal stats_changed
 
 ## How far it sinks when it dives
 const DIVE_DEPTH: float = 0.8
+const ACTIVE_COLOR: Color = Color(1.0, 0.2, 0.15)
+const INACTIVE_COLOR: Color = Color(0.6, 0.6, 0.65)
+const WAKING_COLOR: Color = Color(1.0, 0.6, 0.15)
+## Kill-target levels: the target's health and gold are raised by these
+const TARGET_HP_SCALE: float = 1.5
+const TARGET_GOLD_SCALE: int = 2
 
 ## This piece's own copy of its stats - bosses change them mid-fight - and the shared definition it came from
 var data: EnemyData
@@ -57,8 +67,19 @@ var fuse_lit: bool = false
 var dying: bool = false
 ## Taken off a ranged attack range by the player's abilities (see TurnController._sync_enemies)
 var range_reduction: int = 0
+## Moves and attacks in the enemy turn; see the class description. Summoned and boss-level enemies start active
+var active: bool = true
+## Planning: the plan would bring a party member into its sight (TurnController), shown on the outline
+var preview_waking: bool = false
+## A kill-target level's target (see [method make_target])
+var is_target: bool = false
+## Its room on the board (Board.rooms), or -1; while [member guarding] it only moves inside it (see TurnController)
+var room: int = -1
+var guarding: bool = false
 
 var _stats_bar: EnemyStatsBar
+var _outline: MeshInstance3D
+var _outline_material: StandardMaterial3D
 
 
 func setup(enemy_data: EnemyData) -> void:
@@ -84,8 +105,66 @@ func _ready() -> void:
 	cutout.add_child(_stats_bar)
 
 
+func place(on_board: Board, new_tile_id: int) -> void:
+	super(on_board, new_tile_id)
+	_update_outline()
+
+
 func is_dead() -> bool:
 	return hp <= 0
+
+
+## Makes it the level's target: more health and gold (TARGET_HP_SCALE / TARGET_GOLD_SCALE) and the target badge.
+func make_target() -> void:
+	is_target = true
+	data.hp = ceili(data.hp * TARGET_HP_SCALE)
+	data.gold *= TARGET_GOLD_SCALE
+	hp = data.hp
+	preview_hp = hp
+	stats_changed.emit()
+
+
+## Starts inactive or active (level setup), without the alert.
+func set_active(on: bool) -> void:
+	active = on
+	_update_outline()
+
+
+## Wakes it for the rest of the level. Returns true if it was asleep.
+func activate() -> bool:
+	if active or dying:
+		return false
+	active = true
+	preview_waking = false
+	_update_outline()
+	popup(tr("POPUP_ALERTED"), ACTIVE_COLOR.lightened(0.3))
+	return true
+
+
+## Shows whether the plan would wake it (planning only).
+func set_preview_waking(waking: bool) -> void:
+	if waking == preview_waking:
+		return
+	preview_waking = waking
+	_update_outline()
+
+
+## The coloured hex outline under it: red active, grey inactive, orange waking.
+func _update_outline() -> void:
+	if board == null or not board.has_tile(tile_id):
+		return
+	if _outline == null:
+		var tile := board.get_tile(tile_id)
+		_outline_material = StandardMaterial3D.new()
+		_outline_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_outline_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_outline = MeshInstance3D.new()
+		_outline.mesh = HexTile.ring_mesh(tile.radius * HexTile.BODY_SCALE * 0.96, tile.radius * HexTile.BODY_SCALE * 0.82)
+		_outline.material_override = _outline_material
+		_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_outline.position.y = 0.02
+		add_child(_outline)
+	_outline_material.albedo_color = ACTIVE_COLOR if active else (WAKING_COLOR if preview_waking else INACTIVE_COLOR)
 
 
 ## Attack range as it stands: ranged enemies lose [member range_reduction] (never below 1), melee ones are unaffected.
@@ -137,6 +216,7 @@ static func shield_loss(shield_left: int, amount: int, multiplier: int = 1) -> i
 ## taken per point of damage (2 for armour piercing attacks, which also bypass defence).
 func take_damage(amount: int, shield_multiplier: int = 1) -> void:
 	damaged_this_round = damaged_this_round or amount > 0
+	activate()
 	var soaked := defence_loss(defence, amount, shield_multiplier)
 	var past := past_defence(defence, amount, shield_multiplier)
 	var through := through_shield(shield, past, shield_multiplier)
@@ -167,6 +247,7 @@ func take_damage(amount: int, shield_multiplier: int = 1) -> void:
 ## Takes [amount] straight off health, ignoring defence and shield (hazardous terrain).
 func take_direct_damage(amount: int) -> void:
 	damaged_this_round = damaged_this_round or amount > 0
+	activate()
 	hp = maxi(hp - amount, 0)
 	preview_hp = hp
 	hurt()
@@ -255,6 +336,8 @@ func play_death() -> void:
 	dying = true
 	if is_instance_valid(_stats_bar):
 		_stats_bar.visible = false
+	if _outline:
+		_outline.visible = false
 	var body := cutout.body
 	var tween := create_tween()
 	for i in 6:

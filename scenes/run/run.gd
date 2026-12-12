@@ -16,10 +16,16 @@ extends Node3D
 ## another or left (DieAward). Defeating a boss fully heals, clears statuses, raises the pool cap by
 ## [member boss_max_dice] and always gives face upgrades and a die - 8 dice at the start, 11 for the final biome; max
 ## health never grows. Items (EquipmentAward) come only from chests, bosses and challenge rooms (EquipmentLoot) and go to
-## one member (a chest's to whoever opened it); a challenge room gives nothing else. Beating the final boss lets each
-## member add a permanent face upgrade to their own die (ProgressionData.permanent_upgrades).
-## Normal and boss levels have a turn goal (LevelData.target_turns, shown by the ChallengeBanner): clearing within it
-## adds bonus gold and makes the level's chance reward certain (a face upgrade on normal levels, the item on boss levels).
+## one member (a chest's to whoever opened it); a challenge room gives nothing else. Every different boss a character
+## defeats earns them a permanent face upgrade for their own die, spent when the run ends
+## (ProgressionData.permanent_upgrades).
+## Normal levels have a goal (LevelData.goal, announced and shown by the ChallengeBanner): kill every enemy, kill the
+## target (the biome's toughest enemy, tougher still and worth double gold, on the level's TARGET point) or get the
+## whole party onto the exit zone - the last two often with a hard turn limit that loses the run. Their levels are split
+## into rooms by doorways (Board.rooms): enemies are spread over the rooms, start inactive until the party enters their
+## room, and guard it until hit (TurnController); those in the starting room engage at once. Kill-all and boss levels have a turn goal
+## (LevelData.target_turns): clearing within it adds bonus gold and makes the level's chance reward certain (a face
+## upgrade on normal levels, the item on boss levels).
 ## Shop levels have a shop and maybe a bank (Building pieces): clicking one once the level is clear opens its menu
 ## (ShopMenu, BankMenu), and the level is only left when the player says so (the turn plan's LEAVE LEVEL button).
 ## Most biomes hide a Mystery piece on one of their levels (RunMap): moving onto or through it before the level is
@@ -36,8 +42,8 @@ const SHARED_DIE_COPIES: int = 2
 const PANEL_MARGIN: float = 0.22
 ## Screen fraction kept clear on the other side, for the equipment column
 const EDGE_MARGIN: float = 0.07
-## Chance a normal level has two enemies that can reach the player on the first turn rather than one (challenges: two)
-const TWO_THREATS_CHANCE: float = 0.5
+## Challenge levels: enemies that can reach the player on the first turn
+const CHALLENGE_THREATS: int = 2
 const LOOT_SHARE: float = 0.2
 const LOOT_SHARE_PER_DEPTH: float = 0.04
 const CARRY_DURATION: float = 0.9
@@ -119,6 +125,8 @@ var _bank_menu: BankMenu
 var _hovered: BoardPiece
 ## Set once the run has ended (summary showing)
 var _ended: bool = false
+## A kill-target level's target, placed by _populate
+var _level_target: Enemy
 var _tile_info: TileInfo
 ## The board tile under the mouse, -1 for none (or while something covers the board)
 var _info_tile: int = -1
@@ -311,17 +319,32 @@ func load_level(carried: HexTile = null) -> void:
 	for member in range(party.size(), run.party.size()):
 		var tile_id := board.nearest_free(Hex.id(board.player_start))
 		party.append(_spawn_member(member, Hex.coords(tile_id)))
+	var level := RunMap.level(run, index)
 	turn.clear_hint = _clear_hint(index)
 	turn.setup(board, party, dice_tray, action_list, confirm_dialog, sacrifice_dialog, block_prompt, _attack_preview)
+	turn.set_goal(level.level_goal(), level.turn_limit if level.has_hard_limit() else 0, _level_target)
 	_challenge.start(turn, 0)
 	await board.play_intro(carried != null)
-	var level := RunMap.level(run, index)
 	if level.type == LevelData.Type.CHALLENGE:
 		await _challenge.start(turn, level.turn_limit)
+	elif level.type == LevelData.Type.NORMAL:
+		await _announce_goal(level, RunMap.biome(run, index))
 	elif _has_turn_goal(level):
-		await _challenge.start(turn, level.target_turns, true, _turn_goal_tip(level, RunMap.biome(run, index)))
+		await _challenge.start(turn, level.target_turns, ChallengeBanner.Mode.TURN_GOAL, _turn_goal_tip(level, RunMap.biome(run, index)))
 	_loading = false
 	turn.start_turn()
+
+
+## Announces a normal level's goal and keeps it under the top bar: a kill-all level with its turn goal, the others
+## with their hard turn limit (if any). Awaitable.
+func _announce_goal(level: LevelData, biome: BiomeData) -> void:
+	var heading := level.display_name().to_upper()
+	if level.goal == LevelData.Goal.KILL_ALL and _has_turn_goal(level):
+		var tip := level.goal_tip() + " " + _turn_goal_tip(level, biome)
+		await _challenge.start(turn, level.target_turns, ChallengeBanner.Mode.TURN_GOAL, tip, heading, level.icon())
+	else:
+		var limit := level.turn_limit if level.has_hard_limit() else 0
+		await _challenge.start(turn, limit, ChallengeBanner.Mode.GOAL, level.goal_tip(), heading, level.icon())
 
 
 ## A new piece for party member [member] on [cell].
@@ -403,17 +426,23 @@ func _populate(index: int) -> void:
 	var depth := run.path.size() - 1
 
 	# Enemies per level come from the biome (BiomeData.enemy_count): a normal level rolls in that range, a boss level
-	# is the boss plus its minions, a challenge level uses every enemy point
+	# is the boss plus its minions, a challenge level uses every enemy point. A kill-target level's target is one of them
 	var enemy_cells := _shuffled(board.get_marker_cells(Board.Marker.ENEMY), rng)
 	var count := rng.randi_range(biome.enemy_count.x, biome.enemy_count.y)
+	_level_target = null
 	if level.type == LevelData.Type.BOSS:
 		_spawn_boss(biome.boss_id, enemy_cells)
 		# Nothing else lives on a boss level
 		enemy_cells.clear()
 	if level.type == LevelData.Type.CHALLENGE:
 		count = enemy_cells.size()
-	var threats := 2 if level.type == LevelData.Type.CHALLENGE or rng.randf() < TWO_THREATS_CHANCE else 1
-	_spawn_enemies(biome, rng, enemy_cells, mini(count, enemy_cells.size()), threats)
+	if level.level_goal() == LevelData.Goal.KILL_TARGET:
+		_level_target = _spawn_target(biome, enemy_cells)
+		count -= 1
+	if level.type == LevelData.Type.NORMAL:
+		_spawn_in_rooms(biome, rng, enemy_cells, mini(count, enemy_cells.size()))
+	else:
+		_spawn_enemies(biome, rng, enemy_cells, mini(count, enemy_cells.size()), CHALLENGE_THREATS)
 
 	var loot_cells := _shuffled(board.get_marker_cells(Board.Marker.LOOT), rng)
 	# Chest contents are fully random each time the level is played, and kept off the level's seeded generator
@@ -445,25 +474,60 @@ func _populate(index: int) -> void:
 			board.spawn_mystery(cells[mystery_rng.randi() % cells.size()])
 
 
+## Normal levels: spawns [count] of the biome's enemies on the enemy points [cells] (shuffled), leaving out points from
+## the rooms with the most of them, so every room keeps its share. The point nearest the start gets a melee,
+## unspecialised type; at most [member BiomeData.ranged_share] are ranged and [member BiomeData.special_share]
+## specialised. Every enemy on the level (the target too) guards its room; only those in the starting room are active.
+func _spawn_in_rooms(biome: BiomeData, rng: RandomNumberGenerator, cells: Array[Vector2i], count: int) -> void:
+	var points: Array[Vector2i] = cells.duplicate()
+	while points.size() > count:
+		var per_room: Dictionary[int, int] = {}
+		for cell in points:
+			var room := board.room_of(Hex.id(cell))
+			per_room[room] = per_room.get(room, 0) + 1
+		var fullest := -1
+		for room in per_room:
+			if fullest == -1 or per_room[room] > per_room[fullest] or (per_room[room] == per_room[fullest] and room > fullest):
+				fullest = room
+		for i in points.size():
+			if board.room_of(Hex.id(points[i])) == fullest:
+				points.remove_at(i)
+				break
+	points.sort_custom(func(a: Vector2i, b: Vector2i): return Hex.distance(a, board.player_start) < Hex.distance(b, board.player_start))
+	var ranged_left := ceili(count * biome.ranged_share)
+	var special_left := ceili(count * biome.special_share)
+	for i in points.size():
+		var data := _roll_enemy(biome, rng, ranged_left > 0 and i > 0, special_left > 0 and i > 0)
+		ranged_left -= 1 if data.attack_range > 1 else 0
+		special_left -= 1 if data.special else 0
+		board.spawn_enemy(data, points[i])
+	var start_rooms := board.rooms_at(Hex.id(board.player_start))
+	for enemy in board.get_enemies(true):
+		enemy.room = board.room_of(enemy.tile_id)
+		enemy.guarding = enemy.room != -1
+		enemy.set_active(start_rooms.has(enemy.room))
+
+
 ## Spawns [count] of the biome's enemies on the enemy points [cells] (shuffled) so that only the first [threats] can
 ## reach the player's start on the first turn: those go on the points nearest the start, the nearest always a melee
 ## type (it walks up rather than shooting from afar). Each of the rest goes on a random point it can't reach the start
 ## from - failing that it is swapped for the biome's slowest type, and left out if even that can't be placed. At most
 ## [member BiomeData.ranged_share] of them are ranged and [member BiomeData.special_share] specialised (the nearest
-## is neither).
-func _spawn_enemies(biome: BiomeData, rng: RandomNumberGenerator, cells: Array[Vector2i], count: int, threats: int) -> void:
+## is neither). Returns the threats (active from the start on normal levels).
+func _spawn_enemies(biome: BiomeData, rng: RandomNumberGenerator, cells: Array[Vector2i], count: int, threats: int) -> Array[Enemy]:
 	var start := Hex.id(board.player_start)
 	var near: Array[Vector2i] = cells.duplicate()
 	near.sort_custom(func(a: Vector2i, b: Vector2i): return Hex.distance(a, board.player_start) < Hex.distance(b, board.player_start))
 	var ranged_left := ceili(count * biome.ranged_share)
 	var special_left := ceili(count * biome.special_share)
 	var free: Array[Vector2i] = cells.duplicate()
+	var engaged: Array[Enemy] = []
 	for i in mini(threats, count):
 		var data := _roll_enemy(biome, rng, ranged_left > 0 and i > 0, special_left > 0 and i > 0)
 		ranged_left -= 1 if data.attack_range > 1 else 0
 		special_left -= 1 if data.special else 0
 		free.erase(near[i])
-		board.spawn_enemy(data, near[i])
+		engaged.append(board.spawn_enemy(data, near[i]))
 
 	var slowest := _slowest_enemy(biome)
 	for i in count - mini(threats, count):
@@ -478,6 +542,7 @@ func _spawn_enemies(biome: BiomeData, rng: RandomNumberGenerator, cells: Array[V
 		special_left -= 1 if data.special else 0
 		free.erase(cell)
 		board.spawn_enemy(data, cell)
+	return engaged
 
 
 ## The first of [cells] an enemy of type [data] couldn't reach [start] from on its first turn, or Vector2i.MAX.
@@ -522,6 +587,37 @@ func _roll_enemy(biome: BiomeData, rng: RandomNumberGenerator, ranged_allowed: b
 		if roll < 0.0:
 			return pool[i]
 	return pool[-1]
+
+
+## The level's target: the biome's toughest enemy ([method _toughest_enemy]) made tougher (Enemy.make_target), on the
+## TARGET point - or, failing that, the enemy point farthest from the start, which [cells] then loses.
+func _spawn_target(biome: BiomeData, cells: Array[Vector2i]) -> Enemy:
+	var points := board.get_marker_cells(Board.Marker.TARGET)
+	var cell: Vector2i
+	if points.size() > 0:
+		cell = points[0]
+	elif cells.size() > 0:
+		var farthest := 0
+		for i in cells.size():
+			if Hex.distance(cells[i], board.player_start) > Hex.distance(cells[farthest], board.player_start):
+				farthest = i
+		cell = cells.pop_at(farthest)
+	else:
+		return null
+	var target := board.spawn_enemy(_toughest_enemy(biome), cell)
+	target.make_target()
+	return target
+
+
+## The biome's enemy with the most health and defence (then attack), specialised ones included.
+func _toughest_enemy(biome: BiomeData) -> EnemyData:
+	var toughest: EnemyData
+	for id in biome.enemy_ids:
+		var data: EnemyData = Database.get_content("enemies", id)
+		var bulk := data.hp + data.defence
+		if not toughest or bulk > toughest.hp + toughest.defence or (bulk == toughest.hp + toughest.defence and data.attack > toughest.attack):
+			toughest = data
+	return toughest
 
 
 ## The biome's boss on the enemy point farthest from the start, with its starting minions on the next points.
@@ -712,28 +808,16 @@ func _upgrades(count: int, source: String) -> void:
 	await _upgrade.present(source, count)
 
 
-## Beating the final boss: each member adds a permanent face upgrade to one of their own dice, while they have fewer
-## than ProgressionData.MAX_PERMANENT_UPGRADES. Saved straight away.
-func _permanent_upgrade() -> void:
-	var progression := SaveManager.progression_data
-	var run := SaveManager.run_data
-	for member in run.party.size():
-		var character := run.character(member)
-		if not character or not progression.can_upgrade_permanently(character.id):
-			continue
-		var own := character.own_dice()
-		var types: Array[DieType] = []
-		for i in own:
-			types.append(character.starting_die(i, progression))
-		if types.is_empty():
-			continue
-		var source := tr("UPGRADE_PERMANENT_SOURCE") % [character.display_name,
-			progression.permanent_upgrades_of(character.id).size() + 1, ProgressionData.MAX_PERMANENT_UPGRADES]
-		var picks := await _upgrade.choose(types, tr("UPGRADE_PERMANENT_TITLE"), source)
-		# Picks name dice by their place in [types]: back to starting dice indices
-		for choice in picks:
-			progression.add_permanent_upgrade(character.id, own[choice.x], choice.y, choice.z as Symbol.Type)
-	SaveManager.save_data()
+## End of the run: each member with permanent upgrades to spend (one per different boss they've ever defeated, see
+## ProgressionData.permanent_points) spends them on their own die. [ids]: the party. Saved straight away.
+func _permanent_upgrades(ids: Array[String]) -> void:
+	var spent := false
+	for id in ids:
+		var character: CharacterData = Database.get_content("characters", StringName(id))
+		if character and await _upgrade.spend_permanent(character):
+			spent = true
+	if spent:
+		SaveManager.save_data()
 
 
 func _toggle_pool_view() -> void:
@@ -937,15 +1021,17 @@ func _end_run(outcome: ProgressionData.Outcome) -> void:
 		_map_view.toggle()
 	if outcome == ProgressionData.Outcome.VICTORY:
 		await get_tree().create_timer(Anim.t(VICTORY_DELAY)).timeout
-		await _permanent_upgrade()
+	var ids: Array[String] = SaveManager.run_data.party.duplicate()
+	# Recording the run adds the bosses beaten to each member's, which earns their permanent upgrades
 	var finished := SaveManager.end_run(outcome)
+	await _permanent_upgrades(ids)
 	# Challenges only the run's end can complete (winning a run, say)
 	var earned := SaveManager.progression_data.complete_challenges()
 	if earned.size() > 0:
 		SaveManager.save_data()
 	hud.visible = false
 	_challenge.visible = false
-	game_over.show_screen(finished, outcome, earned)
+	game_over.show_screen(finished, outcome, earned, turn.out_of_turns)
 
 
 func _on_exit_pressed() -> void:
@@ -1195,7 +1281,9 @@ func _debug_pick_level(text: String, biome: BiomeData) -> LevelData:
 	var type: LevelData.Type = DebugConsole.LEVEL_TYPES[key]
 	if type == LevelData.Type.BOSS and biome.boss_level != &"":
 		return Database.get_content("levels", biome.boss_level)
-	var levels := Database.get_all("levels").filter(func(level: LevelData): return level.type == type)
+	# Combat levels with no stage are retired
+	var in_use := func(level: LevelData) -> bool: return level.type == type and (level.stage > 0 or type in [LevelData.Type.SHOP, LevelData.Type.SHOP_BANK])
+	var levels := Database.get_all("levels").filter(in_use)
 	var sized := levels.filter(func(level: LevelData): return level.stage == 0 or level.stage == biome.stage())
 	if sized.size() > 0:
 		return sized.pick_random()

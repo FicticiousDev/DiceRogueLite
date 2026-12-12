@@ -7,7 +7,7 @@
 script = ExtResource("1")
 id = &"sentinel"
 tint = Color(0.75, 0.85, 1, 1)
-hp = 9
+hp = 20
 move = 2
 attack = 5
 defence = 1

@@ -15,6 +15,9 @@ const SELECTED_COLOR: Color = Color(1.0, 1.0, 1.0, 0.45)
 const MARK_COLOR: Color = Color(0.7, 0.35, 1.0)
 const WARNING_COLOR: Color = Color(1.0, 0.2, 0.15, 0.6)
 const THREAT_COLOR: Color = Color(1.0, 0.5, 0.1, 0.5)
+## Exit zone: a see-through fill pulsing under a bright rim
+const EXIT_COLOR: Color = Color(0.3, 1.0, 0.85, 0.45)
+const EXIT_RIM_COLOR: Color = Color(0.55, 1.0, 0.9)
 ## Body radius as a fraction of the cell radius, leaving a small gap between tiles
 const BODY_SCALE: float = 0.95
 ## Circumradius of the tile models in assets/tiles/models; bodies are scaled to fit the cell
@@ -41,6 +44,8 @@ var piece: BoardPiece
 var played: bool = false
 var _warning: MeshInstance3D
 var _threat: MeshInstance3D
+## Exit zone fill and rim (see [method show_exit])
+var _exit: Node3D
 
 # Shared between all tiles, keyed by biome/terrain/highlight
 static var _body_materials: Dictionary = {}
@@ -77,6 +82,8 @@ func _apply_terrain() -> void:
 		_warning.position.y = top_height() + 0.015
 	if _threat:
 		_threat.position.y = top_height() + 0.012
+	if _exit:
+		_exit.position.y = top_height() + 0.005
 
 
 ## Turns the tile into [type] in [tile_biome]'s look: it pinches in, changes and springs back. Awaitable.
@@ -204,6 +211,33 @@ func show_marked() -> void:
 	pulse.tween_property(material, "albedo_color", MARK_COLOR, Anim.t(0.9)).set_trans(Tween.TRANS_SINE)
 
 
+## Marks the tile as part of the exit zone: a pulsing fill with a bright rim. Not an obstacle.
+func show_exit() -> void:
+	if _exit:
+		return
+	_exit = Node3D.new()
+	_exit.position.y = top_height() + 0.005
+	add_child(_exit)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = EXIT_COLOR
+	var fill := MeshInstance3D.new()
+	fill.mesh = _get_overlay_mesh(0.9)
+	fill.material_override = material
+	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_exit.add_child(fill)
+	var rim := MeshInstance3D.new()
+	rim.mesh = ring_mesh(radius * 0.92, radius * 0.8)
+	rim.material_override = _get_overlay_material(EXIT_RIM_COLOR)
+	rim.position.y = 0.006
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_exit.add_child(rim)
+	var pulse := fill.create_tween().set_loops()
+	pulse.tween_property(material, "albedo_color:a", EXIT_COLOR.a * 0.3, Anim.t(0.8)).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(material, "albedo_color:a", EXIT_COLOR.a, Anim.t(0.8)).set_trans(Tween.TRANS_SINE)
+
+
 ## Appears in place with no animation.
 func show_now() -> void:
 	played = true
@@ -239,6 +273,32 @@ func _get_body_material() -> Material:
 			material.albedo_color = Terrain.COLORS[terrain]
 		_body_materials[key] = material
 	return _body_materials[key]
+
+
+## A flat hexagonal ring lined up with the tiles (corners on +-Z, as CylinderMesh puts them), between [outer] and
+## [inner] circumradius, facing up. Shared per size.
+static func ring_mesh(outer: float, inner: float) -> Mesh:
+	var key := "ring:%f:%f" % [outer, inner]
+	if _overlay_meshes.has(key):
+		return _overlay_meshes[key]
+	var vertices := PackedVector3Array()
+	for i in 6:
+		var a := TAU * i / 6.0
+		var b := TAU * (i + 1) / 6.0
+		var outer_a := Vector3(sin(a), 0.0, cos(a)) * outer
+		var outer_b := Vector3(sin(b), 0.0, cos(b)) * outer
+		var inner_a := Vector3(sin(a), 0.0, cos(a)) * inner
+		var inner_b := Vector3(sin(b), 0.0, cos(b)) * inner
+		# Wound to face up (+Y)
+		for corner in [outer_a, inner_a, outer_b, outer_b, inner_a, inner_b]:
+			vertices.append(corner)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_overlay_meshes[key] = mesh
+	return mesh
 
 
 func _get_overlay_mesh(size: float) -> Mesh:

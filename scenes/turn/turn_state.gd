@@ -28,6 +28,10 @@ var uses: Dictionary = {}
 var boosts: Array[StringName] = []
 ## Enemies the plan sets on fire
 var burning: Array[Enemy] = []
+## Inactive enemies the plan wakes by entering their room or hitting one of them, and guarding enemies it hits, which
+## then leave their room (TurnController._simulate_wake)
+var woken: Array[Enemy] = []
+var released: Array[Enemy] = []
 ## Enemies that are stunned (no actions until the next round) / poisoned
 var stunned: Array[Enemy] = []
 var poisoned: Array[Enemy] = []
@@ -82,6 +86,8 @@ func copy() -> TurnState:
 	state.moved_since_attack_by = moved_since_attack_by.duplicate()
 	state.boosts = boosts.duplicate()
 	state.burning = burning.duplicate()
+	state.woken = woken.duplicate()
+	state.released = released.duplicate()
 	return state
 
 

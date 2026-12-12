@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"stalker"
 tint = Color(0.7, 0.55, 0.4, 1)
-hp = 4
-move = 4
-attack = 4
+hp = 9
+move = 3
+attack = 3
 attacks_first = true
 gold = 3
 defence = 0

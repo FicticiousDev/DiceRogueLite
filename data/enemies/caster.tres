@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"caster"
 tint = Color(0.55, 0.75, 1, 1)
-hp = 6
+hp = 13
 move = 2
-attack = 5
+attack = 4
 attack_range = 3
 gold = 4
 applies_stun = true

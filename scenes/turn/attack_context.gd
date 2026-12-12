@@ -57,6 +57,9 @@ var steady: int = 0
 var notes: PackedStringArray = []
 ## What kind of attack it is when it isn't a plain swing (a charge, flames), for the turn plan
 var source_note: String = ""
+## Most damage the hit can deal after defence, or -1: hits on the player from anything but a boss never take a whole
+## health bar (TurnController.hit_player)
+var cap: int = -1
 
 
 ## [base] is a single part (an enemy's roll); the player's attacks replace it with one part per die ([method add_part]).
@@ -117,6 +120,8 @@ func damage() -> int:
 	var total := raw()
 	if not ignore_defence:
 		total -= maxi(defence - penetrate, 0)
+	if cap >= 0:
+		total = mini(total, cap)
 	return maxi(total, 0)
 
 

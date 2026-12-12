@@ -15,7 +15,7 @@ steady_bonus = 1
 script = ExtResource("3_block_attack_ability")
 id = &"shield_block"
 active = true
-charge_cost = 10
+charge_cost = 8
 use = 1
 
 [resource]

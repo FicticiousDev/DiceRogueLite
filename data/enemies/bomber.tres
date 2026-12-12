@@ -7,14 +7,14 @@
 [sub_resource type="Resource" id="Resource_behaviour"]
 script = ExtResource("2")
 fuse_range = 2
-damage = 4
+damage = 5
 
 [resource]
 script = ExtResource("1")
 id = &"bomber"
 tint = Color(1, 0.3, 0.15, 1)
-hp = 5
-move = 3
+hp = 10
+move = 2
 attack = 0
 gold = 4
 special = true

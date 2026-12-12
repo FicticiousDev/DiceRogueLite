@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"juggernaut"
 tint = Color(0.6, 0.3, 0.25, 1)
-hp = 10
+hp = 20
 move = 1
-attack = 6
+attack = 5
 defence = 1
 gold = 5
 applies_stun = true

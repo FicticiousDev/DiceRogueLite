@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"ember"
 tint = Color(1, 0.6, 0.25, 1)
-hp = 6
-move = 3
-attack = 7
+hp = 13
+move = 2
+attack = 5
 attacks_first = true
 gold = 5
 defence = 0

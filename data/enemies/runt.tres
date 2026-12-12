@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"runt"
 tint = Color(0.9, 0.8, 0.5, 1)
-hp = 3
-move = 4
-attack = 4
+hp = 6
+move = 3
+attack = 1
 gold = 1
 attacks_first = true
 defence = 0

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="CharacterData" format=3]
+
+[ext_resource type="Script" path="res://resources/abilities/ability.gd" id="1_ability"]
+[ext_resource type="Script" path="res://resources/character_data.gd" id="2_character"]
+[ext_resource type="Script" path="res://resources/abilities/resurrect_ability.gd" id="3_resurrect_ability"]
+[ext_resource type="Script" path="res://resources/abilities/first_dodge_ability.gd" id="4_first_dodge_ability"]
+
+[sub_resource type="Resource" id="Ability_passive"]
+script = ExtResource("4_first_dodge_ability")
+id = &"sanctuary"
+
+[sub_resource type="Resource" id="Ability_active"]
+script = ExtResource("3_resurrect_ability")
+id = &"resurrect"
+active = true
+charge_cost = 14
+use = 2
+
+[resource]
+script = ExtResource("2_character")
+id = &"healer"
+order = 9
+tint = Color(0.6, 1, 0.75, 1)
+heal_range = 3
+abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
+starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"remedy"])
+starting_effects = Array[int]([15, 8])
+starts_unlocked = false

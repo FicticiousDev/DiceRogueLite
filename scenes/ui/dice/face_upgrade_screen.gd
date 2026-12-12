@@ -8,7 +8,8 @@ extends CanvasLayer
 ## upgrade is spent, or nothing can take more - applies them. Each has a shortcut (menu_undo, menu_reset, menu_complete).
 ## Every die can be dragged to turn it or clicked for all six faces. Runs while the game is paused (chests pause it).
 ## Use: await screen.present("Level clear reward", 2) - upgrades dice in the run's pool, true if any were upgraded.
-## [method choose] only picks, for other dice (permanent upgrades): Vector3i(die index, face, Symbol.Type) per upgrade.
+## [method choose] only picks, for other dice: Vector3i(die index, face, Symbol.Type) per upgrade.
+## [method spend_permanent] spends a character's unspent permanent upgrades on their own die.
 ## Either can limit the effects on offer (a run's free starting upgrades: CharacterData.starting_effects); one more of a
 ## face's number is always allowed.
 
@@ -91,6 +92,25 @@ func present(source: String, count: int = 1, effects: Array[int] = []) -> bool:
 	var picks := await choose(run.pool_types(), tr("UPGRADE_TITLE"), source, count, effects)
 	for pick in picks:
 		run.upgrade_die(pick.x, pick.y, pick.z as Symbol.Type)
+	return not picks.is_empty()
+
+
+## Lets the player spend [character]'s unspent permanent upgrades (ProgressionData.unspent_permanent_upgrades) on
+## their own die. True if any were spent; the caller saves.
+func spend_permanent(character: CharacterData) -> bool:
+	var progression := SaveManager.progression_data
+	var count := progression.unspent_permanent_upgrades(character.id)
+	var own := character.own_dice()
+	if count <= 0 or own.is_empty():
+		return false
+	var types: Array[DieType] = []
+	for i in own:
+		types.append(character.starting_die(i, progression))
+	var source := tr("UPGRADE_PERMANENT_SOURCE") % [character.display_name, count]
+	var picks := await choose(types, tr("UPGRADE_PERMANENT_TITLE"), source, count)
+	# Picks name dice by their place in [types]: back to starting dice indices
+	for pick in picks:
+		progression.add_permanent_upgrade(character.id, own[pick.x], pick.y, pick.z as Symbol.Type)
 	return not picks.is_empty()
 
 

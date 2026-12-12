@@ -29,8 +29,9 @@ enum Outcome { DEFEAT, VICTORY, ABANDONED }
 ## Per character id, the ids of the bosses (EnemyData) it has defeated, shown as gems on its card (CharacterPicker)
 @export var bosses_defeated_by: Dictionary = {}
 ## Per character id, the permanent face upgrades of its starting dice: Vector3i(index in CharacterData.starting_dice, face
-## index, Symbol.Type added) each. The player picks one each time the character beats the final boss, up to
-## [constant MAX_PERMANENT_UPGRADES]
+## index, Symbol.Type added) each, on the character's own die. One is earned for each different boss the character has
+## defeated ([method permanent_points], up to [constant MAX_PERMANENT_UPGRADES]) and spent at the end of the run; the
+## character select can take them back to spend again ([method reset_permanent_upgrades])
 @export var permanent_upgrades: Dictionary = {}
 const MAX_PERMANENT_UPGRADES: int = 6
 
@@ -122,9 +123,25 @@ func starting_upgrades(character_id: StringName, index: int) -> Array:
 	return result
 
 
-## True if [character_id] can still gain a permanent upgrade.
+## Permanent upgrades [character_id] has earned: one for each different boss they've defeated in a finished run (the
+## boss gems on their card), up to [constant MAX_PERMANENT_UPGRADES].
+func permanent_points(character_id: StringName) -> int:
+	return mini(bosses_defeated_by.get(String(character_id), []).size(), MAX_PERMANENT_UPGRADES)
+
+
+## Earned permanent upgrades not spent on the character's own die yet.
+func unspent_permanent_upgrades(character_id: StringName) -> int:
+	return maxi(0, permanent_points(character_id) - permanent_upgrades_of(character_id).size())
+
+
+## True if [character_id] has a permanent upgrade to spend.
 func can_upgrade_permanently(character_id: StringName) -> bool:
-	return permanent_upgrades_of(character_id).size() < MAX_PERMANENT_UPGRADES
+	return unspent_permanent_upgrades(character_id) > 0
+
+
+## Takes back every permanent upgrade of [character_id], to be spent again. Caller saves.
+func reset_permanent_upgrades(character_id: StringName) -> void:
+	permanent_upgrades.erase(String(character_id))
 
 
 ## Adds a permanent upgrade to [character_id]'s starting die [index]: one more [symbol] on face [face]. Caller saves.

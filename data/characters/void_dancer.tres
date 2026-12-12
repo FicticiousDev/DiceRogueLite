@@ -9,16 +9,17 @@
 [sub_resource type="Resource" id="Ability_passive"]
 script = ExtResource("4_evasion_ability")
 id = &"blur"
+multiplier = 3.0
 
 [sub_resource type="Resource" id="Ability_active"]
 script = ExtResource("3_dash_ability")
 id = &"rift_step"
 active = true
-charge_cost = 10
+charge_cost = 8
 use = 3
-reach = 6
+reach = 7
 boosts = Array[StringName]([&"crit"])
-damage = 6
+damage = 8
 
 [resource]
 script = ExtResource("2_character")

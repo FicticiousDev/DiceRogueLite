@@ -11,11 +11,20 @@ extends Node
 ## simulated or resolved, and the member an enemy goes for in the enemy turn ([method aim]). Planning works on a
 ## TurnState simulated from the start of the turn through the planned actions, rebuilt whenever the plan
 ## changes; actions that become invalid are dropped. Before planning, the re-roll prompt lets the player roll some of the
-## dice again (Yahtzee style, [method _reroll]); heal dice heal once it's over. While planning, the player sees what each
-## enemy is forecast to do once the plan has played out ([method forecast_enemy_turn]).
+## dice again (Yahtzee style, [method _reroll]). Heal dice are planned like the rest (HealAction): only the Healer's own
+## heal dice reach other members ([method heal_range]); any other heals the member using it. While planning, the player
+## sees what each enemy is forecast to do once the plan has played out ([method forecast_enemy_turn]).
+## A member with a first-dodge passive (Ability.dodges_first_attack) dodges the first attack aimed at them each round.
 ## A member brought to 0 health becomes a ghost where it fell (Player.become_ghost): it no longer acts or blocks, and
 ## its own die sits out. The run is lost once the whole party is down; clearing the level revives the fallen at half
 ## health ([method _clear_level]).
+## Each level has a goal ([method set_goal], LevelData.Goal): kill every enemy, kill the target enemy, or end a round
+## with every living member on the exit zone (checked once the party's actions have resolved). With a hard
+## [member turn_limit], the run is lost if the goal isn't met by the end of that round. On normal levels each enemy
+## belongs to a room (Board.rooms, split by doorways): it sits out the enemy turn (Enemy.active) until a living member
+## steps into its room or the party hits one of the room's enemies ([method _wake_entered], [method _provoke]), and
+## while it guards its room (Enemy.guarding) it never walks out of it - until the party hits it, when it hunts them
+## anywhere. The plan and the forecast simulate both.
 
 signal state_changed(state: State)
 ## The player clicked an enemy while no dice were selected
@@ -77,6 +86,12 @@ const USE_HINTS: Dictionary[Ability.Use, String] = {
 
 var state: State = State.IDLE
 var turn_number: int = 0
+## The level's goal (LevelData.level_goal), its hard turn limit (0 = none) and a kill-target level's target enemy
+var goal: LevelData.Goal = LevelData.Goal.KILL_ALL
+var turn_limit: int = 0
+var goal_target: Enemy
+## The run was lost by running out of turns (for the run summary)
+var out_of_turns: bool = false
 var board: Board
 ## The member acting right now (see the class description); never null while a level is on
 var player: Player
@@ -114,6 +129,10 @@ var _move_ctx: MoveContext
 var _reachable: Array[int] = []
 ## Enemy tiles the selected attack dice can target
 var _targets: Array[int] = []
+## Tiles of the members the selected heal dice can heal (where the plan has them)
+var _heal_targets: Array[int] = []
+## Members who have dodged their first attack this round (Ability.dodges_first_attack)
+var _first_dodged: Array[Player] = []
 ## Damage each member took this turn
 var _damage_taken_by: Dictionary[Player, int] = {}
 var _damage_taken: int:
@@ -245,12 +264,25 @@ func setup(run_board: Board, run_party: Array[Player], tray: DiceTray, list: Act
 			items.equipment_changed.connect(_refresh_controls)
 			_equipment_bars.append(items)
 		state_changed.connect(func(_s: State): _refresh_controls())
+	# Every step a member takes can bring enemies into sight
+	for member in party:
+		if not member.moved.is_connected(_on_member_moved):
+			member.moved.connect(_on_member_moved)
 	action_list.row_y = dice_tray.row_screen_y
 	for bar in _ability_bars:
 		bar.row_y = dice_tray.row_screen_y
 	for items in _equipment_bars:
 		items.row_y = dice_tray.row_screen_y
 	_create_previews()
+
+
+## The level's goal, hard turn limit (0 = none) and, on a kill-target level, its target. Call after [method setup].
+func set_goal(level_goal: LevelData.Goal, limit: int, target_enemy: Enemy = null) -> void:
+	# A kill-target level without its target falls back to killing everything
+	goal = LevelData.Goal.KILL_ALL if level_goal == LevelData.Goal.KILL_TARGET and target_enemy == null else level_goal
+	turn_limit = limit
+	goal_target = target_enemy
+	out_of_turns = false
 
 
 ## Rolls the pool, offers the re-roll, applies heals and starts planning. [new_turn] false re-rolls the current turn
@@ -260,6 +292,7 @@ func start_turn(new_turn: bool = true) -> void:
 		turn_number += 1
 		SaveManager.run_data.turns += 1
 		_boosts.clear()
+		_first_dodged.clear()
 		# Enemies set on fire last round burn now (a bomber dying in the flames can take a member with it)
 		await _burn_tick()
 		if party_dead():
@@ -287,11 +320,12 @@ func start_turn(new_turn: bool = true) -> void:
 	if chosen and not can_act(chosen):
 		chosen = null
 	player = _default_member()
-	# Levels without enemies are clear from the start
-	if board.get_enemies(true).is_empty():
+	# Levels without enemies (shops) are clear from the start
+	if goal == LevelData.Goal.KILL_ALL and board.get_enemies(true).is_empty():
 		_set_state(State.LEVEL_CLEAR)
 		_refresh()
 		return
+	_wake_entered()
 	# Status effects come first, member by member: poison bites, fire burns, hazardous ground hurts. A stun (from the
 	# enemy turn) costs that member the turn
 	for member in living_party():
@@ -816,7 +850,7 @@ func use_active(ability: Ability) -> void:
 			_dashing = ability as DashAbility
 			selected.clear()
 		_replan()
-	elif ability.use == Ability.Use.ACTION and _insert_state.uses.get(ability.id, 0) > 0:
+	elif ability.use == Ability.Use.ACTION and _insert_state.uses.get(ability.id, 0) > 0 and ability.can_perform(self):
 		_finish_edit()
 		var action := AbilityAction.new(ability)
 		action.actor = player
@@ -1103,6 +1137,9 @@ func _click_tile(tile_id: int) -> void:
 		DieFace.Category.ATTACK:
 			if _targets.has(tile_id):
 				action = AttackAction.new(selected, board.get_piece(tile_id), _armed)
+		DieFace.Category.OTHER:
+			if _heal_targets.has(tile_id):
+				action = HealAction.new(selected, _heal_target_at(tile_id))
 	if action == null:
 		return
 	action.actor = player
@@ -1232,19 +1269,20 @@ func _resolve() -> void:
 			if party_dead():
 				await _game_over()
 				return
+			_wake_entered()
 		_played += 1
 		_refresh_list()
 	await _finish_turn()
 
 
-## After the player's actions (or a stunned turn): level clear check, enemy turn, end-of-turn healing (only with an
-## ability that heals rounds without damage), next turn.
+## After the player's actions (or a stunned turn): goal check (the exit counts only now), enemy turn, goal and turn
+## limit check, end-of-turn healing (only with an ability that heals rounds without damage), next turn.
 func _finish_turn() -> void:
 	# A stun lasts until the end of the stunned piece's own turn, a freeze until the end of the turn it slowed
 	for member in party:
 		member.stunned = false
 		member.frozen = false
-	if board.get_enemies(true).is_empty():
+	if _goal_met(true):
 		await _clear_level()
 		return
 	# Unused defence dice are held for the enemy turn; everything else is discarded
@@ -1260,9 +1298,17 @@ func _finish_turn() -> void:
 	if party_dead():
 		await _game_over()
 		return
-	# The last enemies fell in their own turn (a riposte, poison, hazards)
-	if board.get_enemies(true).is_empty():
+	# The last enemies (or the target) fell in their own turn (a riposte, poison, hazards)
+	if _goal_met():
 		await _clear_level()
+		return
+	# The last allowed round is over without the goal met: the run is lost
+	if turn_limit > 0 and turn_number >= turn_limit:
+		out_of_turns = true
+		for member in living_party():
+			member.popup(tr("POPUP_OUT_OF_TURNS"), Color(1.0, 0.35, 0.3))
+		await get_tree().create_timer(Anim.t(0.8)).timeout
+		await _game_over()
 		return
 	# Held defence dice are only counted now, once the enemies can no longer spend them
 	_gain_charge()
@@ -1281,6 +1327,7 @@ func _finish_turn() -> void:
 func _clear_level() -> void:
 	board.clear_warnings()
 	await dice_tray.clear()
+	await _dismiss_rest()
 	var run := SaveManager.run_data
 	for member in party:
 		member.frozen_next = false
@@ -1290,12 +1337,105 @@ func _clear_level() -> void:
 			run.set_health(member.member, ceili(run.max_health(member.member) / 2.0))
 			await member.revive()
 			member.popup(tr("POPUP_REVIVED"), Color(0.75, 0.9, 1.0))
+			run.count(&"revived")
 		else:
 			await _restore_player()
 	chosen = null
 	player = _default_member()
 	_set_state(State.LEVEL_CLEAR)
 	_refresh()
+
+
+## True once the level's goal is met. [party_done]: the party's actions have just resolved - the only time standing on
+## the exit counts.
+func _goal_met(party_done: bool = false) -> bool:
+	match goal:
+		LevelData.Goal.REACH_EXIT:
+			return party_done and _party_on_exit()
+		LevelData.Goal.KILL_TARGET:
+			if not is_instance_valid(goal_target) or goal_target.is_dead():
+				return true
+	return board.get_enemies(true).is_empty()
+
+
+## True if every living member stands on an exit tile.
+func _party_on_exit() -> bool:
+	var living := living_party()
+	return living.size() > 0 and living.all(func(member: Player): return board.is_exit(member.tile_id))
+
+
+## Enemies still on the board once the goal is met (reach-exit and kill-target levels) leave without gold. Awaitable.
+func _dismiss_rest() -> void:
+	var rest: Array[Enemy] = []
+	for enemy in board.get_enemies(true):
+		if not enemy.dying:
+			rest.append(enemy)
+	for enemy in rest:
+		enemy.hp = 0
+		enemy.preview_hp = 0
+		enemy.play_death()
+	# They all fall together, so the last one's death means every one is done
+	if rest.size() > 0:
+		await rest.back().died
+
+
+## Wakes every inactive enemy whose room a living member stands in (a doorway counts for both its rooms); an enemy
+## outside any room wakes once a member can see it. They stay active for the rest of the level.
+func _wake_entered() -> void:
+	if board == null:
+		return
+	var tiles: Array[int] = []
+	for member in living_party():
+		tiles.append(member.tile_id)
+	for enemy in board.get_enemies():
+		if not enemy.active and _wakes(enemy, tiles):
+			enemy.activate()
+
+
+## True if a member on one of [tile_ids] would wake [enemy]: in its room, or in its sight if it has none.
+func _wakes(enemy: Enemy, tile_ids: Array[int]) -> bool:
+	for tile_id in tile_ids:
+		if enemy.room == -1:
+			if board.has_line_of_sight(tile_id, enemy.tile_id):
+				return true
+		elif board.rooms_at(tile_id).has(enemy.room):
+			return true
+	return false
+
+
+## The party hurt [enemy]: it and every enemy in its room wake, and it stops guarding its room.
+func _provoke(enemy: Enemy) -> void:
+	enemy.guarding = false
+	enemy.activate()
+	if enemy.room == -1:
+		return
+	for other in board.get_enemies():
+		if other.room == enemy.room:
+			other.activate()
+
+
+func _on_member_moved(_from_id: int, _to_id: int) -> void:
+	_wake_entered()
+
+
+## Marks in [sim] the enemies the plan would wake - its walk on [tiles] or the party's planned tiles enter their room,
+## or it hurts one of their room - and the guarding enemies it hurts, which would leave their room.
+func _simulate_wake(sim: TurnState, tiles: Array[int]) -> void:
+	var seen: Array[int] = tiles.duplicate()
+	for member in sim.tiles:
+		seen.append(sim.tiles[member])
+	var hurt_rooms: Array[int] = []
+	for enemy in board.get_enemies():
+		if sim.enemy_hp.get(enemy, enemy.hp) < enemy.hp:
+			if enemy.guarding and not sim.released.has(enemy):
+				sim.released.append(enemy)
+			if enemy.room != -1 and not hurt_rooms.has(enemy.room):
+				hurt_rooms.append(enemy.room)
+	for enemy in board.get_enemies():
+		if enemy.active or sim.woken.has(enemy) or not sim.is_alive(enemy):
+			continue
+		if hurt_rooms.has(enemy.room) or sim.released.has(enemy) or _wakes(enemy, seen):
+			sim.woken.append(enemy)
 
 
 ## Restores [amount] HP (up to max) to the acting member. If poisoned, the heal cures the poison instead.
@@ -1519,6 +1659,9 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 		ctx.negated = true
 		return
 	apply_incoming(ctx)
+	# Only a boss can take a member from full health to nothing in one hit
+	if not enemy.data.is_boss:
+		ctx.cap = maxi(SaveManager.run_data.max_health(player.member) - 1, 1)
 	# A ranged attack draws its arc first and keeps it up through the block decision
 	var arc: AttackArc = null
 	if swing:
@@ -1528,6 +1671,10 @@ func hit_player(enemy: Enemy, ctx: AttackContext, swing: bool = true) -> void:
 	_dodged = false
 	_riposte = false
 	_redirect_to.clear()
+	# A first-dodge passive dodges the first attack aimed at the member each round
+	if not ctx.miss and not ctx.negated and _dodges_first(player):
+		_dodged = true
+		ctx.defence += AttackContext.BLOCK_ALL
 	# Standing firm: barely moved this turn, so every hit is blocked a little more before the dice are chosen
 	var steady := steady_bonus(_moved)
 	if steady > 0 and not ctx.miss and not ctx.negated and ctx.damage() > 0:
@@ -1977,6 +2124,8 @@ func _ability_entry(ability: Ability, member: Player) -> Dictionary:
 	var armed := mine and (_armed.has(ability) or _dashing == ability)
 	var offered := _blocking != null and member == player and _block_offer.has(ability)
 	var enabled := offered if ability.use == Ability.Use.BLOCK else state == State.PLAN and not _rerolling and can_act(member) and (left > 0 or armed)
+	if ability.use == Ability.Use.ACTION and not ability.can_perform(self):
+		enabled = false
 	# Uses left for items, charge still needed for a charge active that isn't ready
 	var badge := ""
 	var progress := 1.0
@@ -2020,11 +2169,15 @@ func _ability_pressed(ability: Ability) -> void:
 ## back this turn - or whatever its boss behaviour does instead. Each goes for one member ([method aim]). Stunned enemies
 ## lose their turn, and their stuns end with it.
 func _enemy_phase() -> void:
+	_wake_entered()
 	await _poison_tick()
 	if party_dead():
 		return
 	for enemy in _enemy_order():
 		if not is_instance_valid(enemy) or enemy.is_dead():
+			continue
+		# Not yet seen: it waits where it is
+		if not enemy.active:
 			continue
 		if await _hazard_tick(enemy):
 			continue
@@ -2243,6 +2396,7 @@ func _hazard_tick(enemy: Enemy) -> bool:
 func _damage_enemy(enemy: Enemy, amount: int, shield_multiplier: int = 1) -> void:
 	SaveManager.run_data.damage_dealt += mini(Enemy.health_loss(enemy.defence, enemy.shield, amount, shield_multiplier), enemy.hp)
 	enemy.take_damage(amount, shield_multiplier)
+	_provoke(enemy)
 
 
 ## Gold for killing an enemy of [data]: its own gold (higher for tougher biomes and bosses), plus a share per level
@@ -2622,6 +2776,10 @@ func _replan() -> void:
 		sim.actor = player
 		if action.simulate(sim, self):
 			valid.append(action)
+			var walked: Array[int] = []
+			if "path" in action:
+				walked.assign(action.get("path"))
+			_simulate_wake(sim, walked)
 	actions = valid
 	player = _default_member()
 	sim.actor = player
@@ -2638,6 +2796,7 @@ func _replan() -> void:
 	_move_ctx = null
 	_reachable.clear()
 	_targets.clear()
+	_heal_targets.clear()
 	# Armed actives the plan can no longer pay for drop out
 	_armed = _armed.filter(func(a: Ability): return _insert_state.uses.get(a.id, 0) > 0)
 	if _dashing and _insert_state.uses.get(_dashing.id, 0) <= 0:
@@ -2653,6 +2812,11 @@ func _replan() -> void:
 			for enemy in _living_enemies(_insert_state):
 				if board.in_attack_range(_insert_state.player_tile, enemy.tile_id, attack_range(selected)):
 					_targets.append(enemy.tile_id)
+		DieFace.Category.OTHER:
+			# Nothing selected reads as OTHER too
+			if _selecting_heal():
+				for member in heal_targets(_insert_state, selected):
+					_heal_targets.append(_insert_state.tiles[member])
 	_refresh()
 
 
@@ -2808,50 +2972,94 @@ func _reroll() -> void:
 	await _start_reroll_pick()
 
 
-## The re-roll is over (made, kept or not on offer): the prompt goes, heal dice heal, and planning starts.
+## The re-roll is over (made, kept or not on offer): the prompt goes and planning starts.
 func _end_reroll_phase() -> void:
 	_end_reroll_pick()
-	await _apply_heals()
 	_replan()
 
 
-## Each heal die in the row heals by its value (or cures poison, see [method heal_player]) and is used up: a member's
-## own die heals them, a shared one the member missing the most health. Only once the re-roll is over, so heal dice can
-## still be re-rolled.
-func _apply_heals() -> void:
-	var heals: Array[DieResult] = []
-	for result in results:
-		if result.face().is_heal() and is_die_available(result.index):
-			heals.append(result)
-	if heals.is_empty():
-		return
-	_set_state(State.ROLL)
-	_refresh()
-	for result in heals:
-		_auto_used.append(result.index)
-		var die := dice_tray.get_die(result.index)
-		die.pop()
-		await get_tree().create_timer(Anim.t(0.2)).timeout
-		var target := die_owner(result.index)
-		player = target if target else _most_hurt()
-		if player:
-			await heal_player(result.value())
-		die.set_state(Die3D.State.USED)
-	player = _default_member()
-	_set_state(State.PLAN)
+## True if the selected dice are heal dice.
+func _selecting_heal() -> bool:
+	return selected.size() > 0 and results[selected[0]].face().is_heal()
 
 
-## The living member missing the most health (poisoned first, as a heal cures it), or null.
-func _most_hurt() -> Player:
-	var run := SaveManager.run_data
-	var best: Player = null
-	var best_missing := -1
+## How far [dice] (heal dice, picked for the acting member) reach: CharacterData.heal_range if they're all the member's
+## own dice, else 0 - any other heal die only heals the member using it.
+func heal_range(dice: Array[int]) -> int:
+	if dice.is_empty() or player == null or player.character.heal_range <= 0:
+		return 0
+	for i in dice:
+		if die_owner(i) != player:
+			return 0
+	return player.character.heal_range
+
+
+## Living members [dice] can heal, from where [sim] has the acting member: themselves, and the others within
+## [method heal_range] tiles (where the plan has them).
+func heal_targets(sim: TurnState, dice: Array[int]) -> Array[Player]:
+	var reach := heal_range(dice)
+	var result: Array[Player] = []
 	for member in living_party():
-		var missing := run.max_health(member.member) - run.health(member.member) + (100 if member.poisoned else 0)
-		if missing > best_missing:
-			best = member
-			best_missing = missing
-	return best
+		if not sim.tiles.has(member):
+			continue
+		if member == player or (reach > 0 and Hex.distance(Hex.coords(sim.player_tile), Hex.coords(sim.tiles[member])) <= reach):
+			result.append(member)
+	return result
+
+
+## The living member the plan so far has on [tile_id], or null.
+func _heal_target_at(tile_id: int) -> Player:
+	for member in living_party():
+		if _insert_state.tiles.get(member, -1) == tile_id:
+			return member
+	return null
+
+
+## Plays out a planned heal: [amount] for [target] (a heal cures poison instead, see [method heal_player]).
+func resolve_heal(target: Player, amount: int) -> void:
+	var healer := player
+	if target != healer:
+		await healer.lunge(target.position)
+	player = target
+	await heal_player(amount)
+	player = healer
+
+
+## Fallen members, in party order.
+func fallen_members() -> Array[Player]:
+	var fallen: Array[Player] = []
+	for member in party:
+		if is_instance_valid(member) and member.dead:
+			fallen.append(member)
+	return fallen
+
+
+## Brings the first fallen member back with [share] of their max health (rounded up), on their ghost's tile or the
+## nearest free one (Player.revive). They act again from the next turn.
+func resurrect(share: float) -> void:
+	var fallen := fallen_members()
+	if fallen.is_empty():
+		return
+	var member := fallen[0]
+	var run := SaveManager.run_data
+	run.set_health(member.member, maxi(1, ceili(run.max_health(member.member) * share)))
+	await member.revive()
+	member.popup(tr("POPUP_REVIVED"), Color(0.75, 0.9, 1.0))
+	run.count(&"revived")
+	_refresh()
+	await get_tree().create_timer(Anim.t(0.4)).timeout
+
+
+## True the first time [member] is attacked this round if they have a first-dodge passive (Ability.dodges_first_attack);
+## uses it up for the round.
+func _dodges_first(member: Player) -> bool:
+	if _first_dodged.has(member):
+		return false
+	for ability in abilities_of(member):
+		if ability.dodges_first_attack():
+			_first_dodged.append(member)
+			return true
+	return false
 
 
 # ===========================================================================================================================================
@@ -2874,6 +3082,9 @@ func forecast_enemy_turn(sim: TurnState) -> Array[EnemyIntent]:
 	for enemy in order:
 		var hp: int = sim.enemy_hp.get(enemy, enemy.hp)
 		if hp <= 0:
+			continue
+		# Still asleep once the plan has played out: it won't act
+		if not enemy.active and not sim.woken.has(enemy):
 			continue
 		# Poison bites first, through defence and shield
 		var poison := Enemy.health_loss(sim.enemy_defence.get(enemy, enemy.defence), sim.enemy_shield.get(enemy, enemy.shield), 1)
@@ -2921,10 +3132,11 @@ func _forecast_target(enemy: Enemy, sim: TurnState) -> int:
 ## [intent] describes, then its attacks if the player is in reach from there. [kite]: it shoots from as far away as it
 ## can instead ([method EnemyAI.find_kite_path]).
 func forecast_standard(enemy: Enemy, intent: EnemyIntent, kite: bool = false) -> void:
+	var roams := intent.plan.released.has(enemy)
 	if kite:
-		intent.path = EnemyAI.find_kite_path(enemy, board, intent.target, intent.ignored, intent.blocked)
+		intent.path = EnemyAI.find_kite_path(enemy, board, intent.target, intent.ignored, intent.blocked, roams)
 	else:
-		intent.path = EnemyAI.find_path(enemy, board, intent.target, intent.ignored, intent.blocked)
+		intent.path = EnemyAI.find_path(enemy, board, intent.target, intent.ignored, intent.blocked, roams)
 	intent.strikes = intent.attacks if enemy.data.has_attack() and enemy.can_hit(intent.target, intent.end_tile()) else 0
 
 
@@ -3172,12 +3384,16 @@ func _refresh_board() -> void:
 			if preview:
 				board.highlight(preview.aoe_tiles, HexTile.Highlight.VALID)
 			board.highlight(_targets, HexTile.Highlight.TARGET)
+		DieFace.Category.OTHER:
+			board.highlight(_heal_targets, HexTile.Highlight.MOVABLE)
 	board.select(hovered_tile)
 
 
-## Planned HP and statuses for the overhead info; enemies killed by the plan are darkened.
+## Planned HP and statuses for the overhead info; enemies killed by the plan are darkened, and the outline of those it
+## would wake turns orange.
 func _refresh_enemies(planning: bool) -> void:
 	for enemy in board.get_enemies():
+		enemy.set_preview_waking(planning and _end_state != null and _end_state.woken.has(enemy))
 		if not planning or _end_state == null:
 			enemy.preview_hp = enemy.hp
 			enemy.preview_shield = enemy.shield
@@ -3367,6 +3583,10 @@ func _draft_entry() -> Dictionary:
 						_insert_state.moved_since_attack)
 				return {title = tr("PLAN_DRAFT_ATTACK") % dice_value(selected), detail = attack_sum_text(ctx, selected),
 						kind = DieFace.Category.ATTACK, status = ActionList.ACTIVE}
+			DieFace.Category.OTHER:
+				if _selecting_heal():
+					return {title = tr("PLAN_DRAFT_HEAL") % dice_value(selected), detail = dice_sum_text(selected),
+							kind = DieFace.Category.OTHER, status = ActionList.ACTIVE}
 	if probe and probe.simulate(_insert_state.copy(), self):
 		return _action_entry(probe, ActionList.ACTIVE)
 	# Editing with every die put down: the action as it was
@@ -3388,6 +3608,9 @@ func _draft_probe() -> PlannedAction:
 		DieFace.Category.ATTACK:
 			if _targets.has(hovered_tile):
 				return AttackAction.new(selected, board.get_piece(hovered_tile), _armed)
+		DieFace.Category.OTHER:
+			if _heal_targets.has(hovered_tile):
+				return HealAction.new(selected, _heal_target_at(hovered_tile))
 	return null
 
 
@@ -3448,6 +3671,9 @@ func _hint() -> String:
 		DieFace.Category.ATTACK:
 			var range_note := "  " + tr("HINT_RANGE_LOST_NOTE") if is_range_lost(selected) else ""
 			return tr("HINT_ATTACK") % [dice_value(selected), attack_range(selected), range_note, armed_note]
+	if _selecting_heal():
+		var reach := heal_range(selected)
+		return tr("HINT_HEAL_RANGE") % [dice_value(selected), reach] if reach > 0 else tr("HINT_HEAL_SELF") % [dice_value(selected), player.character.display_name]
 	if selected.size() > 0:
 		if is_teleport_lost(selected):
 			return tr("HINT_MOVE_TELEPORT_LOST") % dice_value(selected)
@@ -3520,6 +3746,9 @@ func _create_previews() -> void:
 ## Clears everything ready for a new level.
 func reset() -> void:
 	turn_number = 0
+	goal = LevelData.Goal.KILL_ALL
+	turn_limit = 0
+	goal_target = null
 	hovered_tile = -1
 	hovered_die = -1
 	results.clear()

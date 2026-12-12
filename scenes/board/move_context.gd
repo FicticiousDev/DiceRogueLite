@@ -19,6 +19,8 @@ var charge: bool = false
 var ignored: Array[BoardPiece] = []
 ## Tiles treated as taken (can't be entered or ended on), e.g. where pieces are forecast to stand by then
 var blocked: Array[int] = []
+## Walks only within this room (Board.rooms), or anywhere if -1: an enemy guarding its room (Enemy.guarding)
+var room: int = -1
 ## What changed the move (abilities, frozen), for the turn plan's breakdown line
 var notes: PackedStringArray = []
 
@@ -32,6 +34,8 @@ func _init(start_id: int, move_budget: int, cost: Callable, moving_piece: BoardP
 	budget = move_budget
 	cost_func = cost
 	mover = moving_piece
+	if moving_piece is Enemy and (moving_piece as Enemy).guarding:
+		room = (moving_piece as Enemy).room
 
 
 ## True if [piece] doesn't block this move (the mover itself, or ignored).

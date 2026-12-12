@@ -28,9 +28,10 @@ func _entry() -> Control:
 
 
 ## Shows the summary of [run], which ended with [outcome]. [unlocked]: challenges the run's end completed.
-func show_screen(run: RunData, outcome: ProgressionData.Outcome, unlocked: Array[UnlockChallenge] = []) -> void:
+## [out_of_turns]: lost to a level's turn limit rather than the party falling.
+func show_screen(run: RunData, outcome: ProgressionData.Outcome, unlocked: Array[UnlockChallenge] = [], out_of_turns: bool = false) -> void:
 	var won := outcome == ProgressionData.Outcome.VICTORY
-	title.text = tr("GAMEOVER_RUN_COMPLETE") if won else tr("GAMEOVER_DEFEATED")
+	title.text = tr("GAMEOVER_RUN_COMPLETE") if won else tr("GAMEOVER_OUT_OF_TURNS") if out_of_turns else tr("GAMEOVER_DEFEATED")
 	title.add_theme_color_override("font_color", VICTORY_COLOR if won else DEFEAT_COLOR)
 	var names: Array[String] = []
 	for member in run.party.size():

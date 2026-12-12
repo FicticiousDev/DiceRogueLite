@@ -11,8 +11,8 @@ func _init(active: Ability) -> void:
 	ability = active
 
 
-func simulate(state: TurnState, _turn: TurnController) -> bool:
-	if not TurnController.spend_use(ability, state.uses):
+func simulate(state: TurnState, turn: TurnController) -> bool:
+	if not ability.can_perform(turn) or not TurnController.spend_use(ability, state.uses):
 		return false
 	state.boosts.append_array(ability.grants_boosts())
 	return true

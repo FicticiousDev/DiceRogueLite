@@ -22,6 +22,8 @@ extends CanvasLayer
 ## card in the cascade turns it to the middle. Hovering a full-size card selects it (scales up, the cut-out hops, PLAY
 ## border thickened). All cards are the same size.
 ## Locked characters are greyed out and can't be picked; their card says how to unlock them (UnlockChallenge).
+## Under PLAY, a button spends the selected character's unspent permanent upgrades on their own die, or takes them all
+## back to spend again ([method _respend_upgrades], FaceUpgradeScreen.spend_permanent).
 ## Use: var ids: Array[StringName] = await picker.pick() - empty if the player backed out.
 
 signal picked(ids: Array[StringName])
@@ -105,6 +107,10 @@ var _party_info: Label
 var _party_box: HBoxContainer
 var _play_button: Button
 var _cancel_button: Button
+var _upgrades_button: Button
+var _upgrade_screen: FaceUpgradeScreen
+## Permanent upgrades are being spent: the picker ignores input
+var _respending: bool = false
 
 
 func _ready() -> void:
@@ -225,6 +231,10 @@ func _add_party_panel() -> void:
 	buttons.add_child(_cancel_button)
 	_play_button = _panel_button(tr("BTN_PLAY"), 64, 36, _play)
 	buttons.add_child(_play_button)
+	_upgrades_button = _panel_button("", 50, 24, _respend_upgrades)
+	buttons.add_child(_upgrades_button)
+	_upgrade_screen = FaceUpgradeScreen.new()
+	add_child(_upgrade_screen)
 
 
 func _panel_button(text: String, height: float, font_size: int, action: Callable) -> Button:
@@ -273,7 +283,7 @@ func _pulse(arrow: Control) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or (event is InputEventKey and DebugConsole.is_open()):
+	if not visible or _respending or (event is InputEventKey and DebugConsole.is_open()):
 		return
 	if event is InputEventMouseMotion:
 		_hover(event)
@@ -329,7 +339,7 @@ func _hover(event: InputEventMouseMotion) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or _respending:
 		return
 	if event.is_action_pressed("cancel"):
 		get_viewport().set_input_as_handled()
@@ -414,6 +424,58 @@ func _cancel_replace() -> void:
 	_refresh_party()
 
 
+## The upgrades button for the selected character: shown once they've earned permanent upgrades - SPEND while some are
+## unspent and none spent, RESET (take them all back and spend them again) otherwise.
+func _refresh_upgrades_button() -> void:
+	if _upgrades_button == null:
+		return
+	var character: CharacterData = Database.get_content("characters", _selected) if _selected != &"" else null
+	var progression := SaveManager.progression_data
+	_upgrades_button.visible = character != null and progression.is_character_unlocked(character) \
+			and progression.permanent_points(character.id) > 0
+	if not _upgrades_button.visible:
+		return
+	var key := "BTN_SPEND_UPGRADES" if progression.permanent_upgrades_of(character.id).is_empty() else "BTN_RESET_UPGRADES"
+	_upgrades_button.text = tr(key) % character.display_name.to_upper()
+
+
+## Takes back the selected character's permanent upgrades and lets the player spend them all again on their own die
+## (if nothing is picked, the old ones stay). Saves, and rebuilds the card.
+func _respend_upgrades() -> void:
+	var character: CharacterData = Database.get_content("characters", _selected) if _selected != &"" else null
+	if character == null or _respending:
+		return
+	_respending = true
+	var progression := SaveManager.progression_data
+	var before: Array = progression.permanent_upgrades_of(character.id).duplicate()
+	progression.reset_permanent_upgrades(character.id)
+	if await _upgrade_screen.spend_permanent(character):
+		SaveManager.save_data()
+	elif not before.is_empty():
+		progression.permanent_upgrades[String(character.id)] = before
+	await _rebuild_card(character.id)
+	_respending = false
+
+
+## Builds [id]'s carousel card again in the same place (its die and upgrade count changed).
+func _rebuild_card(id: StringName) -> void:
+	if not _cards.has(id):
+		return
+	var old: Control = _cards[id][0]
+	var index := old.get_index()
+	strip.remove_child(old)
+	old.queue_free()
+	var panel: Control = _card(Database.get_content("characters", id))[0]
+	strip.add_child(panel)
+	strip.move_child(panel, index)
+	await get_tree().process_frame
+	_even_out()
+	_selected = &""
+	_set_selected(id)
+	_layout(false)
+	_refresh_party()
+
+
 ## Rebuilds the party cards, and updates the instructions, every carousel card's status line and the panel's buttons.
 func _refresh_party() -> void:
 	for child in _party_box.get_children():
@@ -422,6 +484,7 @@ func _refresh_party() -> void:
 		_party_box.add_child(_scaled(_party_card(slot), _party_scale))
 	_cancel_button.visible = _replacing != &""
 	_play_button.disabled = not _party_full() or _replacing != &""
+	_refresh_upgrades_button()
 	if _replacing != &"":
 		_party_info.text = tr("PARTY_INFO_REPLACE") % Database.get_content("characters", _replacing).display_name
 	elif _party_full():
@@ -817,9 +880,10 @@ func _card(character: CharacterData, carousel: bool = true) -> Array:
 			for effect in character.starting_effects:
 				effects.append(FaceUpgradeScreen.symbol_name(effect as Symbol.Type))
 			box.add_child(_wrapped(tr("CHARACTER_STARTING_EFFECTS") % ", ".join(effects), 17))
-		var upgrades := progression.permanent_upgrades_of(character.id).size()
-		if upgrades > 0:
-			box.add_child(_wrapped(tr("CHARACTER_PERMANENT_UPGRADES") % [upgrades, ProgressionData.MAX_PERMANENT_UPGRADES], 17))
+		var points := progression.permanent_points(character.id)
+		if points > 0:
+			var spent := mini(progression.permanent_upgrades_of(character.id).size(), points)
+			box.add_child(_wrapped(tr("CHARACTER_PERMANENT_UPGRADES") % [spent, points], 17))
 	else:
 		# How to unlock it, with progress so far
 		var challenge := SaveManager.progression_data.challenge_for(character.id)
@@ -964,6 +1028,7 @@ func _set_selected(id: StringName) -> void:
 	if id == _selected:
 		return
 	_selected = id
+	_refresh_upgrades_button()
 	for card_id in _cards:
 		var panel: PanelContainer = _cards[card_id][0]
 		var style: StyleBoxFlat = _cards[card_id][2]

@@ -6,17 +6,21 @@ extends RefCounted
 ## - Otherwise head for the hex it can attack from (in range + line of sight) that costs the least movement,
 ##   going as far along the cheapest path as this turn's move allows
 ## - Terrain costs apply; occupied tiles can't be entered; no attack hex reachable at all: don't move
+## - An enemy guarding its room (Enemy.guarding) only looks for attack hexes inside it
 
 ## Effectively unlimited, for finding the cheapest path to an attack hex beyond this turn's move
 const SEARCH_BUDGET: int = 999
 
 
 ## Tiles to move through this turn, excluding the current tile. Empty if the enemy stays put. [ignored] / [blocked]
-## (see MoveContext) describe the board as it will be rather than as it is, for forecasts.
-static func find_path(enemy: Enemy, board: Board, target: int, ignored: Array[BoardPiece] = [], blocked: Array[int] = []) -> Array[int]:
+## (see MoveContext) describe the board as it will be rather than as it is, for forecasts; [roams]: treat it as no
+## longer guarding its room (a forecast of a plan that hits it).
+static func find_path(enemy: Enemy, board: Board, target: int, ignored: Array[BoardPiece] = [], blocked: Array[int] = [], roams: bool = false) -> Array[int]:
 	if enemy.can_hit(target):
 		return []
 	var ctx := MoveContext.new(enemy.tile_id, SEARCH_BUDGET, board.move_cost, enemy)
+	if roams:
+		ctx.room = -1
 	ctx.ignored = ignored
 	ctx.blocked = blocked
 	var endable := board.find_reachable(ctx)
@@ -39,9 +43,11 @@ static func find_path(enemy: Enemy, board: Board, target: int, ignored: Array[Bo
 
 ## For enemies that shoot from as far away as they can: of the tiles reachable this turn (staying put counts) that are in
 ## range of [target] with line of sight, the one furthest from it, least movement on ties. If none is in range it closes
-## in as [method find_path] does. [ignored] / [blocked] as for [method find_path].
-static func find_kite_path(enemy: Enemy, board: Board, target: int, ignored: Array[BoardPiece] = [], blocked: Array[int] = []) -> Array[int]:
+## in as [method find_path] does. [ignored] / [blocked] / [roams] as for [method find_path].
+static func find_kite_path(enemy: Enemy, board: Board, target: int, ignored: Array[BoardPiece] = [], blocked: Array[int] = [], roams: bool = false) -> Array[int]:
 	var ctx := MoveContext.new(enemy.tile_id, enemy.data.move, board.move_cost, enemy)
+	if roams:
+		ctx.room = -1
 	ctx.ignored = ignored
 	ctx.blocked = blocked
 	var options := board.find_reachable(ctx)
@@ -59,7 +65,7 @@ static func find_kite_path(enemy: Enemy, board: Board, target: int, ignored: Arr
 			best = tile_id
 			best_distance = distance
 	if best == -1:
-		return find_path(enemy, board, target, ignored, blocked)
+		return find_path(enemy, board, target, ignored, blocked, roams)
 	if best == enemy.tile_id:
 		var stay: Array[int] = []
 		return stay

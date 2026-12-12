@@ -16,17 +16,17 @@ momentum_tiles = -2
 script = ExtResource("3_dash_ability")
 id = &"leap"
 active = true
-charge_cost = 8
+charge_cost = 6
 use = 3
 reach = 5
-damage = 7
+damage = 8
 
 [resource]
 script = ExtResource("2_character")
 id = &"acrobat"
 order = 4
 tint = Color(1, 0.6, 0.8, 1)
-max_hp = 7
+max_hp = 8
 abilities = Array[ExtResource("1_ability")]([SubResource("Ability_passive"), SubResource("Ability_active")])
 starting_dice = Array[StringName]([&"movement", &"movement", &"defence", &"defence", &"attack", &"attack", &"tumble"])
 starting_effects = Array[int]([3, 13])

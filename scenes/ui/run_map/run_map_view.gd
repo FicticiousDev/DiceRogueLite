@@ -98,7 +98,7 @@ func _rebuild() -> void:
 func _add_node(index: int, centre: Vector2, greyed: bool) -> void:
 	var run := SaveManager.run_data
 	var biome := RunMap.biome(run, index)
-	var type := RunMap.level(run, index).type
+	var level := RunMap.level(run, index)
 	var color := GREY if greyed else biome.color
 	var disc := TextureRect.new()
 	disc.texture = DISC
@@ -108,10 +108,12 @@ func _add_node(index: int, centre: Vector2, greyed: bool) -> void:
 	disc.modulate = color
 	# Same tooltip as the exit choice's gates
 	var rows: Array[Dictionary] = [InfoPanel.row(DISC, biome.color, biome.display_name)]
-	Tooltip.set_info(disc, tr(LevelData.NAMES[type]), rows)
+	if level.type == LevelData.Type.NORMAL:
+		rows.append(InfoPanel.row(level.icon(), Color.WHITE, level.goal_tip()))
+	Tooltip.set_info(disc, level.display_name(), rows)
 	_graph.add_child(disc)
 	var icon := TextureRect.new()
-	icon.texture = LevelData.ICONS[type]
+	icon.texture = level.icon()
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.size = Vector2.ONE * NODE_SIZE * 0.55
 	icon.position = (disc.size - icon.size) / 2.0

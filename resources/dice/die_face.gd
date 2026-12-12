@@ -8,7 +8,7 @@ extends Resource
 ##   whole hit)
 ## - move: 1-6 MOVE, optionally with a TELEPORT or a CHARGE
 ## - insta-kill: a single INSTA_KILL
-## - heal: 1-6 HEAL, applied automatically once the turn's re-roll is over (TurnController._apply_heals)
+## - heal: 1-6 HEAL, planned on a party member (HealAction): only the Healer's own heal dice reach others
 ## - buff: a single BUFF plus [buff_target]; once in the row it adds 1 to every rolled face of that category
 ## - blank: no symbols, does nothing (only the shared starting dice have one). A face upgrade fills it with one of its
 ##   die's main symbol (DieType.blank_fill)

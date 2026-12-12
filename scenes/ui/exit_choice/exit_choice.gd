@@ -2,7 +2,8 @@ class_name ExitChoice
 extends CanvasLayer
 
 ## Shown over the middle of the screen once a cleared level has folded away: a row of open gates, one per level the run map
-## leads on to, each in its biome's colour with its level type's symbol at the top of the arch. The highlighted gate (mouse,
+## leads on to, each in its biome's colour with its level's symbol (a normal level's goal, else its type) at the top of
+## the arch. The highlighted gate (mouse,
 ## arrow keys or gamepad) grows in place and names its level in a tooltip. It has to be answered; the map ([M]) can be opened
 ## over it to help choose.
 ## Use: var target := await choice.choose(links) - the chosen map node.
@@ -118,7 +119,7 @@ func choose(links: Array[int]) -> int:
 ## A borderless button holding the gate in the biome's colour, with the level type's symbol at the top of the arch.
 func _option(run: RunData, target: int) -> Button:
 	var biome := RunMap.biome(run, target)
-	var type := RunMap.level(run, target).type
+	var level := RunMap.level(run, target)
 	var button := Button.new()
 	button.custom_minimum_size = GATE_SIZE
 	button.flat = true
@@ -145,11 +146,13 @@ func _option(run: RunData, target: int) -> Button:
 	var backing := _symbol_part(DISC, BACKING_SIZE)
 	backing.modulate = BACKING_COLOR
 	gate.add_child(backing)
-	gate.add_child(_symbol_part(LevelData.ICONS[type], SYMBOL_SIZE))
+	gate.add_child(_symbol_part(level.icon(), SYMBOL_SIZE))
 	_gates[button] = gate
 
 	var rows: Array[Dictionary] = [InfoPanel.row(DISC, biome.color, biome.display_name)]
-	var tip := Tooltip.panel(tr(LevelData.NAMES[type]), rows)
+	if level.type == LevelData.Type.NORMAL:
+		rows.append(InfoPanel.row(level.icon(), Color.WHITE, level.goal_tip()))
+	var tip := Tooltip.panel(level.display_name(), rows)
 	tip.visible = false
 	add_child(tip)
 	_tips[button] = tip

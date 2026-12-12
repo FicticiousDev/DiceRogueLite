@@ -86,6 +86,16 @@ func perform(_turn: TurnController) -> void:
 	pass
 
 
+## ACTION actives: false while there's nothing to use it on (a resurrection with nobody fallen).
+func can_perform(_turn: TurnController) -> bool:
+	return true
+
+
+## True if the member always dodges the first attack aimed at them each round.
+func dodges_first_attack() -> bool:
+	return false
+
+
 ## ACTION actives: true if it removes a stun - offered when the player would lose a turn to one.
 func cures_stun() -> bool:
 	return false

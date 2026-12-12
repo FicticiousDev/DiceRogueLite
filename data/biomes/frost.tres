@@ -23,4 +23,4 @@ terrain_effects = Array[PackedScene]([ExtResource("fx_0"), ExtResource("fx_1"), 
 enemy_ids = Array[StringName]([&"sentinel", &"caster", &"howler", &"shieldbearer"])
 boss_id = &"colossus"
 boss_level = &"boss_frost"
-enemy_count = Vector2i(8, 9)
+enemy_count = Vector2i(7, 8)

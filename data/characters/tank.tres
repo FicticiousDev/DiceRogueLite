@@ -17,10 +17,10 @@ rarity = 1
 script = ExtResource("3_dash_ability")
 id = &"shield_charge"
 active = true
-charge_cost = 10
+charge_cost = 8
 use = 3
 reach = 4
-damage = 6
+damage = 7
 ignore_defence = true
 knockback = true
 

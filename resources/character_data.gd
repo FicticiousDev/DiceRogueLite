@@ -15,6 +15,9 @@ var display_name: String:
 @export var tint: Color = Color.WHITE
 @export var max_hp: int = 6
 @export var attack_range: int = 1
+## How far the character's own heal dice reach other members (HealAction); 0: they only heal the character, like every
+## other heal die
+@export var heal_range: int = 0
 @export var abilities: Array[Ability] = []
 @export var starting_dice: Array[StringName] = []
 ## Effects (Symbol.Type) the run's free starting face upgrades can add, on any die

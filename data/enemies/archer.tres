@@ -7,9 +7,9 @@
 script = ExtResource("1")
 id = &"archer"
 tint = Color(1, 0.75, 0.25, 1)
-hp = 4
+hp = 9
 move = 2
-attack = 3
+attack = 2
 attack_range = 3
 attacks_first = true
 gold = 2
